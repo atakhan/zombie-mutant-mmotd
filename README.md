@@ -1,0 +1,1 @@
+# zombie-mutant-mmotd
