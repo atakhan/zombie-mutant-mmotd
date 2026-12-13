@@ -269,14 +269,18 @@ class ModelTemplateStore:
 
     def rigs_for_spec(self, spec: Any) -> dict[str, Any | None]:
         """Resolve session object model ids to rigs (None = glyph fallback)."""
-        pairs = (
-            ("human", getattr(spec, "human_model_id", "")),
-            ("zombie", getattr(spec, "zombie_model_id", "")),
-            ("beacon", getattr(spec, "beacon_model_id", "")),
-            ("outbreak", getattr(spec, "outbreak_model_id", "")),
-        )
+        ids: dict[str, str]
+        if hasattr(spec, "model_ids_for_slots"):
+            ids = dict(spec.model_ids_for_slots())
+        else:
+            ids = {
+                "human": str(getattr(spec, "human_model_id", "") or ""),
+                "zombie": str(getattr(spec, "zombie_model_id", "") or ""),
+                "beacon": str(getattr(spec, "beacon_model_id", "") or ""),
+                "outbreak": str(getattr(spec, "outbreak_model_id", "") or ""),
+            }
         out: dict[str, Any | None] = {}
-        for key, tid in pairs:
+        for key, tid in ids.items():
             if not tid:
                 out[key] = None
                 continue

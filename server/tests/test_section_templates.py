@@ -12,7 +12,7 @@ def test_save_load_delete(tmp_path: Path) -> None:
     tpl, err = store.save(
         "economy",
         "Hard",
-        {"startingGold": 10, "incomePerSec": 0.5, "towerCost": 40, "extra": 1},
+        {"startingGold": 10, "incomePerSec": 0.5, "expansionCost": 40, "extra": 1},
     )
     assert err is None
     assert tpl is not None
@@ -45,20 +45,29 @@ def test_save_measure_and_objects(tmp_path: Path) -> None:
     m, err = store.save(
         "measure",
         "Metric",
-        {"measureStepCm": "10", "measureMinCm": "10", "measureMaxCm": "2000", "humanHeightCm": "170"},
+        {"measureStepCm": "10", "measureMinCm": "10", "humanHeightCm": "170"},
     )
     assert err is None
     assert m is not None
+    assert m.values == {"measureStepCm": "10"}
     o, err2 = store.save(
         "objects",
         "Tiny",
-        {"humanWidthCm": "20", "zombieWidthCm": "20", "beaconBodyRadiusCm": "10", "outbreakRadiusCm": "20"},
+        {
+            "workerObjectId": "gobj_worker",
+            "zombieObjectId": "gobj_zombie",
+            "beaconObjectId": "gobj_beacon",
+            "outbreakObjectId": "gobj_outbreak",
+            "towerObjectId": "gobj_tower",
+            "humanWidthCm": "20",
+        },
     )
     assert err2 is None
     assert o is not None
     listed = store.list_all()
     assert listed["measure"][0]["name"] == "Metric"
-    assert listed["objects"][0]["values"]["beaconBodyRadiusCm"] == "10"
+    assert listed["objects"][0]["values"]["beaconObjectId"] == "gobj_beacon"
+    assert "humanWidthCm" not in listed["objects"][0]["values"]
 
 
 def test_invalid_section(tmp_path: Path) -> None:

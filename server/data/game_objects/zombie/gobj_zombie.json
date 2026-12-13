@@ -1,0 +1,12 @@
+{
+  "id": "gobj_zombie",
+  "name": "Zombie",
+  "role": "zombie",
+  "modelId": "mtpl_zombie",
+  "heightCm": 170,
+  "updatedAt": 1797195222.3622267,
+  "widthCm": 50,
+  "hp": 20.0,
+  "speed": 55.0,
+  "beaconDamage": 10.0
+}

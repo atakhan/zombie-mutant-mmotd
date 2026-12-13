@@ -35,44 +35,23 @@ export interface SessionSpecPayload {
   startingGold: number;
   incomePerSec: number;
   startingWorkers: number;
-  beaconHp: number;
-  beaconRadius: number;
   expansionCost: number;
   expansionRadius: number;
-  towerCost: number;
   enemiesPerAction: number;
   enemySpawnGapSec: number;
-  enemyHp: number;
-  enemySpeed: number;
-  enemyBeaconDamage: number;
-  towerDamage: number;
-  towerRange: number;
-  towerFireIntervalSec: number;
   cameraHeightMin: number;
   cameraHeightMax: number;
   cameraHeightStart: number;
-  cameraHeightSteps: number;
   measureStepCm: number;
-  measureMinCm: number;
-  measureMaxCm: number;
-  humanHeightCm: number;
-  humanWidthCm: number;
-  zombieHeightCm: number;
-  zombieWidthCm: number;
-  beaconHeightCm: number;
-  beaconBodyRadiusCm: number;
-  outbreakHeightCm: number;
-  outbreakRadiusCm: number;
-  humanModelId: string;
-  zombieModelId: string;
-  beaconModelId: string;
-  outbreakModelId: string;
+  workerObjectId: string;
+  zombieObjectId: string;
+  beaconObjectId: string;
+  outbreakObjectId: string;
+  towerObjectId: string;
 }
 
 export interface MeasureSnap {
   stepCm: number;
-  minCm: number;
-  maxCm: number;
   humanHeightCm: number;
 }
 
@@ -81,6 +60,7 @@ export interface ObjectSizeSnap {
   widthCm?: number;
   radiusCm?: number;
   modelId?: string;
+  objectId?: string;
 }
 
 export interface SessionObjectsSnap {
@@ -118,6 +98,25 @@ export interface BuildingSnap {
   kind: BuildKind;
   x: number;
   y: number;
+}
+
+export interface BuildSiteSnap {
+  id: string;
+  ownerId: string;
+  kind: BuildKind;
+  x: number;
+  y: number;
+  labor: number;
+  laborRequired: number;
+}
+
+export interface WorkerSnap {
+  id: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  activity: "idle" | "moving" | "working";
+  queue: { kind: string; siteId?: string | null }[];
 }
 
 export interface TowerSnap {
@@ -198,10 +197,12 @@ export interface GameState {
   beacons: BeaconSnap[];
   players: PlayerSnap[];
   buildings: BuildingSnap[];
+  buildSites?: BuildSiteSnap[];
   towers: TowerSnap[];
+  workers?: WorkerSnap[];
   enemies: EnemySnap[];
   costs: { expansion: number; tower: number };
-  camera?: { min: number; max: number; start: number; steps: number };
+  camera?: { min: number; max: number; start: number };
   measure?: MeasureSnap;
   objects?: SessionObjectsSnap;
 }
@@ -318,6 +319,45 @@ export interface ModelTemplateDeletedMsg {
   templates: ModelTemplateDto[];
 }
 
+export type GameObjectRole = "worker" | "zombie" | "beacon" | "outbreak" | "tower";
+
+export interface GameObjectDto {
+  id: string;
+  name: string;
+  role: GameObjectRole | string;
+  modelId: string;
+  heightCm: number;
+  widthCm?: number;
+  radiusCm?: number;
+  bodyRadiusCm?: number;
+  hp?: number;
+  speed?: number;
+  beaconDamage?: number;
+  territoryRadius?: number;
+  cost?: number;
+  damage?: number;
+  range?: number;
+  fireIntervalSec?: number;
+  updatedAt?: number;
+}
+
+export interface GameObjectsMsg {
+  type: "game_objects";
+  objects: GameObjectDto[];
+}
+
+export interface GameObjectSavedMsg {
+  type: "game_object_saved";
+  object: GameObjectDto;
+  objects: GameObjectDto[];
+}
+
+export interface GameObjectDeletedMsg {
+  type: "game_object_deleted";
+  id: string;
+  objects: GameObjectDto[];
+}
+
 export type ServerMessage =
   | GameState
   | WelcomeMsg
@@ -336,6 +376,9 @@ export type ServerMessage =
   | ModelTemplatesMsg
   | ModelTemplateSavedMsg
   | ModelTemplateDeletedMsg
+  | GameObjectsMsg
+  | GameObjectSavedMsg
+  | GameObjectDeletedMsg
   | SessionModelsMsg
   | LeftSessionMsg
   | ErrorMsg;
@@ -449,6 +492,21 @@ export interface ClientDeleteModelTemplate {
   id: string;
 }
 
+export interface ClientListGameObjects {
+  type: "list_game_objects";
+}
+
+export interface ClientSaveGameObject {
+  type: "save_game_object";
+  object: Partial<GameObjectDto> & { name: string; role: string };
+  id?: string;
+}
+
+export interface ClientDeleteGameObject {
+  type: "delete_game_object";
+  id: string;
+}
+
 export type ClientMessage =
   | ClientAuthAdmin
   | ClientListSessions
@@ -468,4 +526,7 @@ export type ClientMessage =
   | ClientDeleteSessionTemplate
   | ClientListModelTemplates
   | ClientSaveModelTemplate
-  | ClientDeleteModelTemplate;
+  | ClientDeleteModelTemplate
+  | ClientListGameObjects
+  | ClientSaveGameObject
+  | ClientDeleteGameObject;

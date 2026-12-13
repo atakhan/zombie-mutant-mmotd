@@ -15,6 +15,7 @@ from mmotd.protocol import (
 )
 from mmotd.section_templates import SectionTemplateStore
 from mmotd.session_templates import SessionTemplateStore
+from mmotd.game_objects import GameObjectStore
 from mmotd.model_templates import ModelTemplateStore
 from mmotd.session import GameSession
 from mmotd.session_spec import SessionSpec, default_spec, parse_session_spec
@@ -36,6 +37,7 @@ class SessionHub:
     templates: SectionTemplateStore = field(default_factory=SectionTemplateStore)
     session_templates: SessionTemplateStore = field(default_factory=SessionTemplateStore)
     model_templates: ModelTemplateStore = field(default_factory=ModelTemplateStore)
+    game_objects: GameObjectStore = field(default_factory=GameObjectStore)
 
     def connect(self, ws: ServerConnection) -> None:
         self.connections[ws] = HubConnection(ws=ws)
@@ -71,7 +73,11 @@ class SessionHub:
         template_name: str | None = None,
     ) -> GameSession:
         sid = f"s_{uuid.uuid4().hex[:8]}"
-        resolved = spec or default_spec(self.cfg, name=name or f"Session {len(self.sessions) + 1}")
+        resolved = spec or default_spec(
+            self.cfg,
+            name=name or f"Session {len(self.sessions) + 1}",
+            store=self.game_objects,
+        )
         game_cfg = resolved.to_game_config(self.cfg)
         session = GameSession(
             session_id=sid,
@@ -179,6 +185,14 @@ class SessionHub:
                         {
                             "type": "model_templates",
                             "templates": self.model_templates.list_all(),
+                        }
+                    )
+                )
+                await ws.send(
+                    encode(
+                        {
+                            "type": "game_objects",
+                            "objects": self.game_objects.list_all(),
                         }
                     )
                 )
@@ -382,6 +396,67 @@ class SessionHub:
             )
             return
 
+        if msg_type == "list_game_objects":
+            err = self._require_admin(link)
+            if err:
+                await ws.send(encode(error_message(err)))
+                return
+            await ws.send(
+                encode(
+                    {
+                        "type": "game_objects",
+                        "objects": self.game_objects.list_all(),
+                    }
+                )
+            )
+            return
+
+        if msg_type == "save_game_object":
+            err = self._require_admin(link)
+            if err:
+                await ws.send(encode(error_message(err)))
+                return
+            payload = data.get("object")
+            if not isinstance(payload, dict):
+                payload = {k: v for k, v in data.items() if k not in ("type", "id")}
+            tid_raw = data.get("id")
+            object_id = str(tid_raw) if tid_raw else None
+            obj, obj_err = self.game_objects.save(payload, object_id)
+            if obj_err or obj is None:
+                await ws.send(encode(error_message(obj_err or "save failed")))
+                return
+            await ws.send(
+                encode(
+                    {
+                        "type": "game_object_saved",
+                        "object": obj.to_dict(),
+                        "objects": self.game_objects.list_all(),
+                    }
+                )
+            )
+            return
+
+        if msg_type == "delete_game_object":
+            err = self._require_admin(link)
+            if err:
+                await ws.send(encode(error_message(err)))
+                return
+            tid = str(data.get("id") or "")
+            del_err = self.game_objects.delete(tid)
+            if del_err:
+                await ws.send(encode(error_message(del_err)))
+                return
+            await ws.send(
+                encode(
+                    {
+                        "type": "game_object_deleted",
+                        "id": tid,
+                        "objects": self.game_objects.list_all(),
+                    }
+                )
+            )
+            return
+
         if msg_type == "create_session":
             err = self._require_admin(link)
             if err:
@@ -403,7 +478,7 @@ class SessionHub:
                 template_id = tpl.id
                 template_name = tpl.name
                 raw_spec = {**tpl.spec, **raw_spec}
-            spec, spec_err = parse_session_spec(raw_spec, self.cfg)
+            spec, spec_err = parse_session_spec(raw_spec, self.cfg, store=self.game_objects)
             if spec_err or spec is None:
                 await ws.send(encode(error_message(spec_err or "invalid spec")))
                 return

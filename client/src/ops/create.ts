@@ -1,6 +1,6 @@
 import { getMessages, onLocaleChange, t } from "../i18n";
 import type { GameSocket } from "../net";
-import type { ModelTemplateDto, PlacementAlgo, SessionSpecPayload, WorldSize } from "../types";
+import type { GameObjectDto, PlacementAlgo, SessionSpecPayload, WorldSize } from "../types";
 import { WORLD_SIZES } from "../types";
 import { computePreview, drawMinimap } from "./placementPreview";
 import {
@@ -121,47 +121,23 @@ function defaults(): SessionSpecPayload {
     startingGold: 30,
     incomePerSec: 1,
     startingWorkers: 3,
-    beaconHp: 100,
-    beaconRadius: 1000,
     expansionCost: 10,
     expansionRadius: 55,
-    towerCost: 25,
     enemiesPerAction: 2,
     enemySpawnGapSec: 0.4,
-    enemyHp: 20,
-    enemySpeed: 60,
-    enemyBeaconDamage: 10,
-    towerDamage: 5,
-    towerRange: 90,
-    towerFireIntervalSec: 0.5,
     cameraHeightMin: 160,
     cameraHeightMax: 12000,
     cameraHeightStart: 720,
-    cameraHeightSteps: 5,
     measureStepCm: 10,
-    measureMinCm: 10,
-    measureMaxCm: 2000,
-    humanHeightCm: 170,
-    humanWidthCm: 50,
-    zombieHeightCm: 170,
-    zombieWidthCm: 50,
-    beaconHeightCm: 400,
-    beaconBodyRadiusCm: 80,
-    outbreakHeightCm: 250,
-    outbreakRadiusCm: 160,
-    humanModelId: "",
-    zombieModelId: "",
-    beaconModelId: "",
-    outbreakModelId: "",
+    workerObjectId: "gobj_worker",
+    zombieObjectId: "gobj_zombie",
+    beaconObjectId: "gobj_beacon",
+    outbreakObjectId: "gobj_outbreak",
+    towerObjectId: "gobj_tower",
   };
 }
 
-const OBJECT_MODEL_KINDS: Record<"human" | "zombie" | "beacon" | "outbreak", readonly string[]> = {
-  human: ["worker"],
-  zombie: ["zombie"],
-  beacon: ["building", "tower"],
-  outbreak: ["building", "tower"],
-};
+const OBJECT_ROLES = ["worker", "zombie", "beacon", "outbreak", "tower"] as const;
 
 function snapshotForm(form: HTMLFormElement): Record<string, string> {
   const out: Record<string, string> = {};
@@ -196,38 +172,19 @@ function specToSnapshot(spec: SessionSpecPayload): Record<string, string> {
     startingGold: String(spec.startingGold),
     incomePerSec: String(spec.incomePerSec),
     startingWorkers: String(spec.startingWorkers),
-    beaconHp: String(spec.beaconHp),
-    beaconRadius: String(spec.beaconRadius),
     expansionCost: String(spec.expansionCost),
     expansionRadius: String(spec.expansionRadius),
-    towerCost: String(spec.towerCost),
     enemiesPerAction: String(spec.enemiesPerAction),
     enemySpawnGapSec: String(spec.enemySpawnGapSec),
-    enemyHp: String(spec.enemyHp),
-    enemySpeed: String(spec.enemySpeed),
-    enemyBeaconDamage: String(spec.enemyBeaconDamage),
-    towerDamage: String(spec.towerDamage),
-    towerRange: String(spec.towerRange),
-    towerFireIntervalSec: String(spec.towerFireIntervalSec),
     cameraHeightMin: String(spec.cameraHeightMin),
     cameraHeightMax: String(spec.cameraHeightMax),
     cameraHeightStart: String(spec.cameraHeightStart),
-    cameraHeightSteps: String(spec.cameraHeightSteps),
     measureStepCm: String(spec.measureStepCm),
-    measureMinCm: String(spec.measureMinCm),
-    measureMaxCm: String(spec.measureMaxCm),
-    humanHeightCm: String(spec.humanHeightCm),
-    humanWidthCm: String(spec.humanWidthCm),
-    zombieHeightCm: String(spec.zombieHeightCm),
-    zombieWidthCm: String(spec.zombieWidthCm),
-    beaconHeightCm: String(spec.beaconHeightCm),
-    beaconBodyRadiusCm: String(spec.beaconBodyRadiusCm),
-    outbreakHeightCm: String(spec.outbreakHeightCm),
-    outbreakRadiusCm: String(spec.outbreakRadiusCm),
-    humanModelId: spec.humanModelId ?? "",
-    zombieModelId: spec.zombieModelId ?? "",
-    beaconModelId: spec.beaconModelId ?? "",
-    outbreakModelId: spec.outbreakModelId ?? "",
+    workerObjectId: spec.workerObjectId ?? "gobj_worker",
+    zombieObjectId: spec.zombieObjectId ?? "gobj_zombie",
+    beaconObjectId: spec.beaconObjectId ?? "gobj_beacon",
+    outbreakObjectId: spec.outbreakObjectId ?? "gobj_outbreak",
+    towerObjectId: spec.towerObjectId ?? "gobj_tower",
   };
 }
 
@@ -245,7 +202,7 @@ export interface OpsCreateController {
   readSpec(): SessionSpecPayload | null;
   setError(msg: string | null): void;
   setTemplates(templates: SectionTemplateMap): void;
-  setModelTemplates(templates: ModelTemplateDto[]): void;
+  setGameObjects(objects: GameObjectDto[]): void;
   requestTemplates(): void;
 }
 
@@ -269,7 +226,7 @@ export function createOpsCreateController(
 
   let createMode: CreateOpenMode = { kind: "session" };
   let templates: SectionTemplateMap = emptyTemplateMap();
-  let modelTemplates: ModelTemplateDto[] = [];
+  let gameObjects: GameObjectDto[] = [];
   /** Remember selected template id per section across paint. */
   const selectedIds: Partial<Record<SectionId, string>> = {};
 
@@ -295,25 +252,28 @@ export function createOpsCreateController(
     const A = getMessages().create.access;
     const Pl = getMessages().create.placement;
 
-    const modelSelect = (field: string, objectKey: keyof typeof OBJECT_MODEL_KINDS, selected: string) => {
-      const kinds = OBJECT_MODEL_KINDS[objectKey];
-      const opts = modelTemplates.filter((m) => kinds.includes(m.kind));
-      const none = `<option value="">${escapeHtml(t("create.modelNone"))}</option>`;
+    const objectSelect = (field: string, role: (typeof OBJECT_ROLES)[number], selected: string) => {
+      const opts = gameObjects.filter((o) => o.role === role);
       const missing =
-        selected && !opts.some((m) => m.id === selected)
+        selected && !opts.some((o) => o.id === selected)
           ? `<option value="${escapeHtml(selected)}" selected>${escapeHtml(selected)}</option>`
           : "";
       const items = opts
         .map(
-          (m) =>
-            `<option value="${escapeHtml(m.id)}" ${m.id === selected ? "selected" : ""}>${escapeHtml(m.name)}</option>`,
+          (o) =>
+            `<option value="${escapeHtml(o.id)}" ${o.id === selected ? "selected" : ""}>${escapeHtml(o.name)}</option>`,
         )
         .join("");
-      return `<select name="${field}" class="select select-bordered w-full">${none}${missing}${items}</select>`;
+      const empty =
+        opts.length === 0 && !missing
+          ? `<option value="" disabled>${escapeHtml(t("create.objectsEmpty"))}</option>`
+          : "";
+      return `<select name="${field}" class="select select-bordered w-full">${missing}${items}${empty}</select>`;
     };
 
     const sizeOpts = WORLD_SIZES.map(
-      (n) => `<option value="${n}" ${n === d.worldSize ? "selected" : ""}>${n}×${n}</option>`,
+      (n) =>
+        `<option value="${n}" ${n === d.worldSize ? "selected" : ""}>${n}×${n} m</option>`,
     ).join("");
     const placeOpts = PLACEMENT_IDS.map(
       (id) =>
@@ -401,11 +361,8 @@ export function createOpsCreateController(
             ${field("startingGold", L.startingGold, `<input name="startingGold" type="number" min="0" value="${d.startingGold}" class="input input-bordered w-full" />`)}
             ${field("incomePerSec", L.incomePerSec, `<input name="incomePerSec" type="number" min="0" step="0.1" value="${d.incomePerSec}" class="input input-bordered w-full" />`)}
             ${field("startingWorkers", L.startingWorkers, `<input name="startingWorkers" type="number" min="0" value="${d.startingWorkers}" class="input input-bordered w-full" />`)}
-            ${field("beaconHp", L.beaconHp, `<input name="beaconHp" type="number" min="1" value="${d.beaconHp}" class="input input-bordered w-full" />`)}
-            ${field("beaconRadius", L.beaconRadius, `<input name="beaconRadius" type="number" min="1" step="10" value="${d.beaconRadius}" class="input input-bordered w-full" />`)}
             ${field("expansionCost", L.expansionCost, `<input name="expansionCost" type="number" min="0" value="${d.expansionCost}" class="input input-bordered w-full" />`)}
             ${field("expansionRadius", L.expansionRadius, `<input name="expansionRadius" type="number" min="1" value="${d.expansionRadius}" class="input input-bordered w-full" />`)}
-            ${field("towerCost", L.towerCost, `<input name="towerCost" type="number" min="0" value="${d.towerCost}" class="input input-bordered w-full" />`)}
           </div>`,
       )}
 
@@ -413,23 +370,9 @@ export function createOpsCreateController(
         "threat",
         t("create.sectionThreat"),
         `${templateBar("threat", templates)}
-          <div class="grid gap-3 sm:grid-cols-3">
+          <div class="grid gap-3 sm:grid-cols-2">
             ${field("enemiesPerAction", L.enemiesPerAction, `<input name="enemiesPerAction" type="number" min="0" value="${d.enemiesPerAction}" class="input input-bordered w-full" />`)}
             ${field("enemySpawnGapSec", L.enemySpawnGapSec, `<input name="enemySpawnGapSec" type="number" min="0" step="0.1" value="${d.enemySpawnGapSec}" class="input input-bordered w-full" />`)}
-            ${field("enemyHp", L.enemyHp, `<input name="enemyHp" type="number" min="1" value="${d.enemyHp}" class="input input-bordered w-full" />`)}
-            ${field("enemySpeed", L.enemySpeed, `<input name="enemySpeed" type="number" min="1" value="${d.enemySpeed}" class="input input-bordered w-full" />`)}
-            ${field("enemyBeaconDamage", L.enemyBeaconDamage, `<input name="enemyBeaconDamage" type="number" min="0" value="${d.enemyBeaconDamage}" class="input input-bordered w-full" />`)}
-          </div>`,
-      )}
-
-      ${collapsibleSection(
-        "towers",
-        t("create.sectionTowers"),
-        `${templateBar("towers", templates)}
-          <div class="grid gap-3 sm:grid-cols-3">
-            ${field("towerDamage", L.towerDamage, `<input name="towerDamage" type="number" min="0" value="${d.towerDamage}" class="input input-bordered w-full" />`)}
-            ${field("towerRange", L.towerRange, `<input name="towerRange" type="number" min="1" value="${d.towerRange}" class="input input-bordered w-full" />`)}
-            ${field("towerFireIntervalSec", L.towerFireIntervalSec, `<input name="towerFireIntervalSec" type="number" min="0.05" step="0.05" value="${d.towerFireIntervalSec}" class="input input-bordered w-full" />`)}
           </div>`,
       )}
 
@@ -437,11 +380,10 @@ export function createOpsCreateController(
         "camera",
         t("create.sectionCamera"),
         `${templateBar("camera", templates)}
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             ${field("cameraHeightMin", L.cameraHeightMin, `<input name="cameraHeightMin" type="number" min="1" step="1" value="${d.cameraHeightMin}" class="input input-bordered w-full" />`)}
             ${field("cameraHeightMax", L.cameraHeightMax, `<input name="cameraHeightMax" type="number" min="2" step="1" value="${d.cameraHeightMax}" class="input input-bordered w-full" />`)}
             ${field("cameraHeightStart", L.cameraHeightStart, `<input name="cameraHeightStart" type="number" min="1" step="1" value="${d.cameraHeightStart}" class="input input-bordered w-full" />`)}
-            ${field("cameraHeightSteps", L.cameraHeightSteps, `<input name="cameraHeightSteps" type="number" min="2" max="64" step="1" value="${d.cameraHeightSteps}" class="input input-bordered w-full" />`)}
           </div>`,
       )}
 
@@ -450,11 +392,8 @@ export function createOpsCreateController(
         t("create.sectionMeasure"),
         `${templateBar("measure", templates)}
           <p class="text-xs text-base-content/50">${t("create.measureNote")}</p>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid gap-3 sm:grid-cols-2">
             ${field("measureStepCm", L.measureStepCm, `<input name="measureStepCm" type="number" min="1" step="1" value="${d.measureStepCm}" class="input input-bordered w-full" />`)}
-            ${field("measureMinCm", L.measureMinCm, `<input name="measureMinCm" type="number" min="1" step="1" value="${d.measureMinCm}" class="input input-bordered w-full" />`)}
-            ${field("measureMaxCm", L.measureMaxCm, `<input name="measureMaxCm" type="number" min="1" step="1" value="${d.measureMaxCm}" class="input input-bordered w-full" />`)}
-            ${field("humanHeightCm", L.humanHeightCm, `<input name="humanHeightCm" type="number" min="1" step="${d.measureStepCm}" value="${d.humanHeightCm}" class="input input-bordered w-full" />`)}
           </div>`,
       )}
 
@@ -463,39 +402,12 @@ export function createOpsCreateController(
         t("create.sectionObjects"),
         `${templateBar("objects", templates)}
           <p class="text-xs text-base-content/50">${t("create.objectsNote")}</p>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <div class="rounded-box border border-base-content/10 bg-base-100/40 p-3">
-              <div class="mb-2 text-sm font-medium text-primary">${t("create.objectHuman")}</div>
-              <p class="mb-2 text-xs text-base-content/50">${t("create.humanHeightFromMeasure")}</p>
-              <div class="grid gap-3 sm:grid-cols-2">
-                ${field("humanWidthCm", L.humanWidthCm, `<input name="humanWidthCm" type="number" min="1" step="${d.measureStepCm}" value="${d.humanWidthCm}" class="input input-bordered w-full" />`)}
-                ${field("humanModelId", L.humanModelId, modelSelect("humanModelId", "human", d.humanModelId))}
-              </div>
-            </div>
-            <div class="rounded-box border border-base-content/10 bg-base-100/40 p-3">
-              <div class="mb-2 text-sm font-medium text-primary">${t("create.objectZombie")}</div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                ${field("zombieHeightCm", L.zombieHeightCm, `<input name="zombieHeightCm" type="number" min="1" step="${d.measureStepCm}" value="${d.zombieHeightCm}" class="input input-bordered w-full" />`)}
-                ${field("zombieWidthCm", L.zombieWidthCm, `<input name="zombieWidthCm" type="number" min="1" step="${d.measureStepCm}" value="${d.zombieWidthCm}" class="input input-bordered w-full" />`)}
-                ${field("zombieModelId", L.zombieModelId, modelSelect("zombieModelId", "zombie", d.zombieModelId))}
-              </div>
-            </div>
-            <div class="rounded-box border border-base-content/10 bg-base-100/40 p-3">
-              <div class="mb-2 text-sm font-medium text-primary">${t("create.objectBeacon")}</div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                ${field("beaconHeightCm", L.beaconHeightCm, `<input name="beaconHeightCm" type="number" min="1" step="${d.measureStepCm}" value="${d.beaconHeightCm}" class="input input-bordered w-full" />`)}
-                ${field("beaconBodyRadiusCm", L.beaconBodyRadiusCm, `<input name="beaconBodyRadiusCm" type="number" min="1" step="${d.measureStepCm}" value="${d.beaconBodyRadiusCm}" class="input input-bordered w-full" />`)}
-                ${field("beaconModelId", L.beaconModelId, modelSelect("beaconModelId", "beacon", d.beaconModelId))}
-              </div>
-            </div>
-            <div class="rounded-box border border-base-content/10 bg-base-100/40 p-3">
-              <div class="mb-2 text-sm font-medium text-primary">${t("create.objectOutbreak")}</div>
-              <div class="grid gap-3 sm:grid-cols-2">
-                ${field("outbreakHeightCm", L.outbreakHeightCm, `<input name="outbreakHeightCm" type="number" min="1" step="${d.measureStepCm}" value="${d.outbreakHeightCm}" class="input input-bordered w-full" />`)}
-                ${field("outbreakRadiusCm", L.outbreakRadiusCm, `<input name="outbreakRadiusCm" type="number" min="1" step="${d.measureStepCm}" value="${d.outbreakRadiusCm}" class="input input-bordered w-full" />`)}
-                ${field("outbreakModelId", L.outbreakModelId, modelSelect("outbreakModelId", "outbreak", d.outbreakModelId))}
-              </div>
-            </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            ${field("workerObjectId", L.workerObjectId, objectSelect("workerObjectId", "worker", d.workerObjectId))}
+            ${field("zombieObjectId", L.zombieObjectId, objectSelect("zombieObjectId", "zombie", d.zombieObjectId))}
+            ${field("beaconObjectId", L.beaconObjectId, objectSelect("beaconObjectId", "beacon", d.beaconObjectId))}
+            ${field("outbreakObjectId", L.outbreakObjectId, objectSelect("outbreakObjectId", "outbreak", d.outbreakObjectId))}
+            ${field("towerObjectId", L.towerObjectId, objectSelect("towerObjectId", "tower", d.towerObjectId))}
           </div>`,
       )}
     </div>`;
@@ -522,13 +434,19 @@ export function createOpsCreateController(
     const fd = new FormData(form);
     const seedRaw = String(fd.get("seed") || "").trim();
     const seedNum = seedRaw === "" ? null : Number(seedRaw);
+    const beaconId = String(fd.get("beaconObjectId") || "");
+    const beacon = gameObjects.find((o) => o.id === beaconId && o.role === "beacon");
+    const beaconRadius =
+      typeof beacon?.territoryRadius === "number" && Number.isFinite(beacon.territoryRadius)
+        ? beacon.territoryRadius
+        : 1000;
     return {
       worldSize: Number(fd.get("worldSize")) || 32,
       outbreakCount: Number(fd.get("outbreakCount")) || 1,
       maxPlayers: Number(fd.get("maxPlayers")) || 2,
       placement: (String(fd.get("placement")) || "symmetric") as PlacementAlgo,
       seed: seedNum !== null && Number.isFinite(seedNum) ? seedNum : null,
-      beaconRadius: Number(fd.get("beaconRadius")) || 1000,
+      beaconRadius,
     };
   };
 
@@ -541,7 +459,7 @@ export function createOpsCreateController(
     if (meta) {
       meta.textContent = t("create.minimapMeta", {
         size: layout.worldSize,
-        px: layout.mapPx,
+        cm: layout.mapSideCm,
         seed: layout.effectiveSeed,
       });
     }
@@ -668,52 +586,33 @@ export function createOpsCreateController(
     const cameraHeightMin = Number(fd.get("cameraHeightMin"));
     const cameraHeightMax = Number(fd.get("cameraHeightMax"));
     const cameraHeightStart = Number(fd.get("cameraHeightStart"));
-    const cameraHeightSteps = Number(fd.get("cameraHeightSteps"));
     if (
       !(cameraHeightMin >= 1) ||
       !(cameraHeightMax > cameraHeightMin) ||
-      !(cameraHeightStart >= cameraHeightMin && cameraHeightStart <= cameraHeightMax) ||
-      !(cameraHeightSteps >= 2)
+      !(cameraHeightStart >= cameraHeightMin && cameraHeightStart <= cameraHeightMax)
     ) {
       setError(t("create.cameraInvalid"));
       return null;
     }
     const measureStepCm = Number(fd.get("measureStepCm"));
-    const measureMinCm = Number(fd.get("measureMinCm"));
-    const measureMaxCm = Number(fd.get("measureMaxCm"));
-    const humanHeightCm = Number(fd.get("humanHeightCm"));
-    const humanWidthCm = Number(fd.get("humanWidthCm"));
-    const zombieHeightCm = Number(fd.get("zombieHeightCm"));
-    const zombieWidthCm = Number(fd.get("zombieWidthCm"));
-    const beaconHeightCm = Number(fd.get("beaconHeightCm"));
-    const beaconBodyRadiusCm = Number(fd.get("beaconBodyRadiusCm"));
-    const outbreakHeightCm = Number(fd.get("outbreakHeightCm"));
-    const outbreakRadiusCm = Number(fd.get("outbreakRadiusCm"));
-    if (
-      !(measureStepCm >= 1) ||
-      !(measureMinCm >= measureStepCm) ||
-      !(measureMaxCm >= measureMinCm) ||
-      measureMinCm % measureStepCm !== 0 ||
-      measureMaxCm % measureStepCm !== 0
-    ) {
+    if (!(measureStepCm >= 1)) {
       setError(t("create.measureInvalid"));
       return null;
     }
-    const cmFields: Array<[string, number]> = [
-      ["humanHeightCm", humanHeightCm],
-      ["humanWidthCm", humanWidthCm],
-      ["zombieHeightCm", zombieHeightCm],
-      ["zombieWidthCm", zombieWidthCm],
-      ["beaconHeightCm", beaconHeightCm],
-      ["beaconBodyRadiusCm", beaconBodyRadiusCm],
-      ["outbreakHeightCm", outbreakHeightCm],
-      ["outbreakRadiusCm", outbreakRadiusCm],
-    ];
-    for (const [, val] of cmFields) {
-      if (!(val >= measureMinCm && val <= measureMaxCm) || val % measureStepCm !== 0) {
-        setError(t("create.measureInvalid"));
-        return null;
-      }
+    const workerObjectId = String(fd.get("workerObjectId") || "").trim();
+    const zombieObjectId = String(fd.get("zombieObjectId") || "").trim();
+    const beaconObjectId = String(fd.get("beaconObjectId") || "").trim();
+    const outbreakObjectId = String(fd.get("outbreakObjectId") || "").trim();
+    const towerObjectId = String(fd.get("towerObjectId") || "").trim();
+    if (
+      !workerObjectId ||
+      !zombieObjectId ||
+      !beaconObjectId ||
+      !outbreakObjectId ||
+      !towerObjectId
+    ) {
+      setError(t("create.objectsRequired"));
+      return null;
     }
     setError(null);
     return {
@@ -729,38 +628,19 @@ export function createOpsCreateController(
       startingGold: Number(fd.get("startingGold")),
       incomePerSec: Number(fd.get("incomePerSec")),
       startingWorkers: Number(fd.get("startingWorkers")),
-      beaconHp: Number(fd.get("beaconHp")),
-      beaconRadius: Number(fd.get("beaconRadius")),
       expansionCost: Number(fd.get("expansionCost")),
       expansionRadius: Number(fd.get("expansionRadius")),
-      towerCost: Number(fd.get("towerCost")),
       enemiesPerAction: Number(fd.get("enemiesPerAction")),
       enemySpawnGapSec: Number(fd.get("enemySpawnGapSec")),
-      enemyHp: Number(fd.get("enemyHp")),
-      enemySpeed: Number(fd.get("enemySpeed")),
-      enemyBeaconDamage: Number(fd.get("enemyBeaconDamage")),
-      towerDamage: Number(fd.get("towerDamage")),
-      towerRange: Number(fd.get("towerRange")),
-      towerFireIntervalSec: Number(fd.get("towerFireIntervalSec")),
       cameraHeightMin,
       cameraHeightMax,
       cameraHeightStart,
-      cameraHeightSteps,
       measureStepCm,
-      measureMinCm,
-      measureMaxCm,
-      humanHeightCm,
-      humanWidthCm,
-      zombieHeightCm,
-      zombieWidthCm,
-      beaconHeightCm,
-      beaconBodyRadiusCm,
-      outbreakHeightCm,
-      outbreakRadiusCm,
-      humanModelId: String(fd.get("humanModelId") || ""),
-      zombieModelId: String(fd.get("zombieModelId") || ""),
-      beaconModelId: String(fd.get("beaconModelId") || ""),
-      outbreakModelId: String(fd.get("outbreakModelId") || ""),
+      workerObjectId,
+      zombieObjectId,
+      beaconObjectId,
+      outbreakObjectId,
+      towerObjectId,
     };
   };
 
@@ -783,8 +663,8 @@ export function createOpsCreateController(
     if (!root.classList.contains("hidden")) paint(true);
   };
 
-  const setModelTemplates = (next: ModelTemplateDto[]) => {
-    modelTemplates = Array.isArray(next) ? next : [];
+  const setGameObjects = (next: GameObjectDto[]) => {
+    gameObjects = Array.isArray(next) ? next : [];
     if (!root.classList.contains("hidden")) paint(true);
   };
 
@@ -818,7 +698,7 @@ export function createOpsCreateController(
     updateHeader();
     paint(false);
     socket.send({ type: "list_section_templates" });
-    socket.send({ type: "list_model_templates" });
+    socket.send({ type: "list_game_objects" });
     if (mode.kind === "template") {
       const base = mergeSpec(mode.spec ?? {});
       if (!String(mode.spec?.name || "").trim()) {
@@ -841,9 +721,10 @@ export function createOpsCreateController(
     readSpec,
     setError,
     setTemplates,
-    setModelTemplates,
+    setGameObjects,
     requestTemplates: () => {
       socket.send({ type: "list_section_templates" });
+      socket.send({ type: "list_game_objects" });
     },
   };
 }

@@ -1,6 +1,19 @@
 {
   "game": [
     {
+      "id": "tpl_c17a0cec4d",
+      "section": "game",
+      "name": "123",
+      "values": {
+        "name": "eva",
+        "maxPlayers": "25",
+        "outbreakCount": "200",
+        "worldSize": "512",
+        "placement": "spread"
+      },
+      "updatedAt": 1797202048.3808763
+    },
+    {
       "id": "tpl_9e71685e86",
       "section": "game",
       "name": "big test",
@@ -70,6 +83,7 @@
   ],
   "economy": [],
   "threat": [],
-  "towers": [],
-  "camera": []
+  "camera": [],
+  "measure": [],
+  "objects": []
 }

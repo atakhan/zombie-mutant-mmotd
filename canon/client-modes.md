@@ -26,8 +26,8 @@ Shell (оболочка клиента / аккаунта)
 │   ├── Play      — слот игрока
 │   └── Spectate  — гость (только смотрит)
 └── Ops       — админ парка сессий
-    ├── конструктор сессии
-    └── Конструктор моделек
+    ├── конструктор сессии (выбор игровых объектов)
+    └── Конструктор (модели + игровые объекты)
 ```
 
 | Режим | Кто | Смысл | Тикает ли геймплей на клиенте |
@@ -59,7 +59,7 @@ Shell (оболочка клиента / аккаунта)
 | `#screen-lobby` · `client/src/lobby/` | Lobby (минимум: список running → Join) |
 | `#screen-ops` · `client/src/ops/` | Ops (список / start / stop / spectate) |
 | `#screen-ops-create` · `client/src/ops/create.ts` | Ops — конструктор сессии |
-| `#screen-constructor` · `client/src/constructor/` | Ops — конструктор моделек (риг, примитивы, ключи) |
+| `#screen-constructor` · `client/src/constructor/` | Ops — конструктор: **Models** (риг) и **Objects** (статы + `modelId`) |
 | `#screen-session` · `client/src/session/` | Session / Play · Spectate (ввод + HUD) |
 | `client/src/worldview/` | Вид мира (орто, см, глифы) — см. [`world-view.md`](./world-view.md) |
 | `client/src/app.ts` | роутер экранов + WS |
@@ -86,3 +86,4 @@ Shell (оболочка клиента / аккаунта)
 - Сессия = мир: `research/01-concept/artifacts/session.md` (A-007)
 - Вид мира: [`world-view.md`](./world-view.md)
 - Конструктор моделек: [`model-constructor.md`](./model-constructor.md)
+- Игровые объекты: [`game-objects.md`](./game-objects.md)

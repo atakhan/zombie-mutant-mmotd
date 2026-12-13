@@ -12,6 +12,7 @@
 | [session-constructor.md](./session-constructor.md) | Параметры конструктора сессии (Create Session) |
 | [world-view.md](./world-view.md) | Вид мира: орто сверху, см, камера, глифы |
 | [model-constructor.md](./model-constructor.md) | Конструктор моделек: примитивы, скелет, ключи |
+| [game-objects.md](./game-objects.md) | Игровые объекты: статы + `modelId`; мир только выбирает id |
 | [template-store.md](./template-store.md) | Диск: JSON шаблонов переживает рестарт |
 
 Источник решения: [`research/02-solution-search/artifacts/S-002.md`](../research/02-solution-search/artifacts/S-002.md).  

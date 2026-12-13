@@ -12,6 +12,7 @@ import type {
   AppScreen,
   ClientRole,
   ServerMessage,
+  GameObjectDto,
   ModelTemplateDto,
   SessionSummary,
   SessionTemplateDto,
@@ -38,6 +39,7 @@ export function createApp(wsUrl: string): { start: () => void } {
   let sessions: SessionSummary[] = [];
   let sessionTemplates: SessionTemplateDto[] = [];
   let modelTemplates: ModelTemplateDto[] = [];
+  let gameObjects: GameObjectDto[] = [];
   let netStatus: "connecting" | "open" | "closed" = "connecting";
 
   const show = (next: AppScreen) => {
@@ -106,9 +108,21 @@ export function createApp(wsUrl: string): { start: () => void } {
     ) {
       modelTemplates = Array.isArray(msg.templates) ? msg.templates : [];
       ctor.setTemplates(modelTemplates);
-      opsCreate.setModelTemplates(modelTemplates);
       if (msg.type === "model_template_saved") {
         ctor.noteSaved(msg.template.id, msg.template.name);
+      }
+      return;
+    }
+    if (
+      msg.type === "game_objects" ||
+      msg.type === "game_object_saved" ||
+      msg.type === "game_object_deleted"
+    ) {
+      gameObjects = Array.isArray(msg.objects) ? msg.objects : [];
+      opsCreate.setGameObjects(gameObjects);
+      ctor.setGameObjects(gameObjects);
+      if (msg.type === "game_object_saved") {
+        ctor.noteObjectSaved(msg.object.id, msg.object.name);
       }
       return;
     }

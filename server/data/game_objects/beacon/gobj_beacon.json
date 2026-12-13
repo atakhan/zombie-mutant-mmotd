@@ -1,0 +1,11 @@
+{
+  "id": "gobj_beacon",
+  "name": "Beacon",
+  "role": "beacon",
+  "modelId": "mtpl_beacon",
+  "heightCm": 400,
+  "updatedAt": 1797193509.7222087,
+  "bodyRadiusCm": 80,
+  "hp": 100.0,
+  "territoryRadius": 1000.0
+}

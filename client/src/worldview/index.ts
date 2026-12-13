@@ -3,6 +3,7 @@ export { pxPerCm, snapCm } from "./units";
 export {
   type Camera,
   type CameraLimits,
+  type CameraPanBounds,
   type GridLevel,
   DEFAULT_CAMERA_LIMITS,
   GRID_LEVELS,
@@ -13,14 +14,17 @@ export {
   createCamera,
   focusOn,
   gridLevelAlpha,
+  heightToFitMap,
   limitsForViewport,
   nearestHeightStep,
   normalizeCameraLimits,
   panCamera,
   screenToWorld,
   stepCameraHeight,
+  territoryCameraFocus,
   visibleWorldSize,
   zoomAt,
+  zoomCentered,
 } from "./camera";
 export {
   FALLBACK_OBJECTS,

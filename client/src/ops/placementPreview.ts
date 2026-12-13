@@ -1,7 +1,7 @@
 import type { PlacementAlgo } from "../types";
 
-const MAX_MAP_PX = 2048;
-const PX_PER_CELL = 16;
+/** worldSize is metres; sim units are centimetres. */
+const CM_PER_METER = 100;
 const MARGIN = 0.12;
 
 export interface PreviewInput {
@@ -20,7 +20,8 @@ export interface Pt {
 
 export interface PreviewLayout {
   worldSize: number;
-  mapPx: number;
+  /** Map side in centimetres (= worldSize × 100). */
+  mapSideCm: number;
   beacons: Pt[];
   outbreaks: Pt[];
   roads: [Pt, Pt][];
@@ -169,13 +170,13 @@ function buildRoads(beacons: Pt[], outbreaks: Pt[]): [Pt, Pt][] {
   return roads;
 }
 
-export function mapPxForWorld(worldSize: number): number {
-  return Math.min(Math.max(1, worldSize) * PX_PER_CELL, MAX_MAP_PX);
+export function mapSideCmForWorld(worldSizeM: number): number {
+  return Math.max(1, worldSizeM) * CM_PER_METER;
 }
 
 export function computePreview(input: PreviewInput): PreviewLayout {
   const worldSize = Math.max(1, input.worldSize || 32);
-  const mapPx = mapPxForWorld(worldSize);
+  const mapSideCm = mapSideCmForWorld(worldSize);
   const beaconsN = Math.min(16, Math.max(2, Math.floor(input.maxPlayers) || 2));
   const outbreaksN = Math.min(32, Math.max(1, Math.floor(input.outbreakCount) || 1));
   const effectiveSeed =
@@ -202,11 +203,14 @@ export function computePreview(input: PreviewInput): PreviewLayout {
       break;
   }
 
-  const territoryR = Math.min(0.45, Math.max(0.04, (input.beaconRadius || 1000) / mapPx));
+  const territoryR = Math.min(
+    0.45,
+    Math.max(0.04, (input.beaconRadius || 1000) / mapSideCm),
+  );
 
   return {
     worldSize,
-    mapPx,
+    mapSideCm,
     beacons: placed.beacons,
     outbreaks: placed.outbreaks,
     roads: buildRoads(placed.beacons, placed.outbreaks),

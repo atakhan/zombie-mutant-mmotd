@@ -24,7 +24,7 @@ function templateMeta(tpl: SessionTemplateDto): string {
   const s = tpl.spec;
   return [
     s.maxPlayers != null ? `${s.maxPlayers} ${t("ops.players")}` : null,
-    s.worldSize != null ? `${s.worldSize}²` : null,
+    s.worldSize != null ? `${s.worldSize} m` : null,
     s.placement ?? null,
     s.access ?? null,
   ]
@@ -173,7 +173,7 @@ export function createOpsController(
           `${s.players}/${s.maxPlayers} ${t("ops.players")}`,
           `${s.spectators} ${t("ops.guests")}`,
           s.access ?? "public",
-          s.worldSize ? `${s.worldSize}²` : null,
+          s.worldSize ? `${s.worldSize} m` : null,
           s.placement ?? null,
         ]
           .filter(Boolean)

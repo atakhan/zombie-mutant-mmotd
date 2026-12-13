@@ -1,5 +1,6 @@
 /** Orthographic camera: look-at (x,y) + height = centimetres visible vertically. */
 
+import type { TerritoryDisk } from "../types";
 import { pxPerCm } from "./units";
 
 export interface Camera {
@@ -14,16 +15,23 @@ export interface CameraLimits {
   min: number;
   max: number;
   start: number;
-  /** Discrete zoom levels from min to max (inclusive). */
-  steps: number;
 }
 
 export const DEFAULT_CAMERA_LIMITS: CameraLimits = {
   min: 160,
   max: 12000,
   start: 720,
-  steps: 5,
 };
+
+/** Look-at clamp region around the player's construction territory. */
+export interface CameraPanBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  centerX: number;
+  centerY: number;
+}
 
 export interface GridLevel {
   step: number;
@@ -55,34 +63,54 @@ export function normalizeCameraLimits(raw?: Partial<CameraLimits> | null): Camer
   if (max <= min) max = min + 1;
   let start = Number(raw?.start) || DEFAULT_CAMERA_LIMITS.start;
   start = Math.min(max, Math.max(min, start));
-  const steps = Math.max(2, Math.floor(Number(raw?.steps) || DEFAULT_CAMERA_LIMITS.steps));
-  return { min, max, start, steps };
+  return { min, max, start };
+}
+
+/** Height that fits the whole map in the viewport (exact frame). */
+export function heightToFitMap(mapW: number, mapH: number, viewW: number, viewH: number): number {
+  const vw = Math.max(1, viewW);
+  const vh = Math.max(1, viewH);
+  return Math.max(mapH, mapW * (vh / vw));
 }
 
 /**
  * Closest zoom: 1 world cm ≈ 1 CSS pixel, so visible vertical span = viewport height.
  * Spec `min` is a floor; we never zoom closer than 1:1.
+ * Farthest zoom is always high enough to frame the whole map.
  */
-export function limitsForViewport(spec: CameraLimits, viewH: number): CameraLimits {
+export function limitsForViewport(
+  spec: CameraLimits,
+  viewW: number,
+  viewH: number,
+  mapW = 0,
+  mapH = 0,
+): CameraLimits {
   const base = normalizeCameraLimits(spec);
   const pixelMin = Math.max(1, Math.round(viewH));
   const min = Math.max(base.min, pixelMin);
-  const max = Math.max(base.max, min + 1);
+  // Farthest rung: frame the whole map. Spec max is only a fallback before map size is known.
+  let max = Math.max(base.max, min + 1);
+  if (mapW > 0 && mapH > 0) {
+    max = Math.max(min + 1, heightToFitMap(mapW, mapH, viewW, viewH));
+  }
   const start = Math.min(max, Math.max(min, base.start));
-  return { min, max, start, steps: base.steps };
+  return { min, max, start };
 }
 
-/** Geometric zoom ladder from min → max (inclusive), `steps` levels. */
+/**
+ * Zoom ladder: min (step 0), then ×2 each step until the full map fits.
+ * Last rung is exactly `max` when it is not a pure power-of-two multiple of min.
+ */
 export function cameraHeightLadder(limits: CameraLimits): number[] {
   const lim = normalizeCameraLimits(limits);
-  const n = lim.steps;
-  if (n === 2) return [lim.min, lim.max];
-  const ratio = lim.max / lim.min;
-  const out: number[] = [];
-  for (let i = 0; i < n; i++) {
-    if (i === 0) out.push(lim.min);
-    else if (i === n - 1) out.push(lim.max);
-    else out.push(lim.min * Math.pow(ratio, i / (n - 1)));
+  const out: number[] = [lim.min];
+  let h = lim.min;
+  while (h * 2 < lim.max - 1e-6) {
+    h *= 2;
+    out.push(h);
+  }
+  if (out[out.length - 1]! < lim.max - 1e-6) {
+    out.push(lim.max);
   }
   return out;
 }
@@ -119,6 +147,63 @@ export function stepCameraHeight(current: number, limits: CameraLimits, directio
   return levels[next]!;
 }
 
+/**
+ * Area-weighted center of construction disks + AABB expanded so buffer area = half the AABB area
+ * (total allowed area = 1.5× AABB).
+ */
+export function territoryCameraFocus(
+  disks: readonly TerritoryDisk[] | null | undefined,
+): { center: { x: number; y: number }; bounds: CameraPanBounds } | null {
+  if (!disks || disks.length === 0) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  let weight = 0;
+  let cx = 0;
+  let cy = 0;
+  for (const d of disks) {
+    const r = Math.max(0, d.radius);
+    const w = r * r;
+    weight += w;
+    cx += d.x * w;
+    cy += d.y * w;
+    minX = Math.min(minX, d.x - r);
+    maxX = Math.max(maxX, d.x + r);
+    minY = Math.min(minY, d.y - r);
+    maxY = Math.max(maxY, d.y + r);
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return null;
+  if (weight > 0) {
+    cx /= weight;
+    cy /= weight;
+  } else {
+    cx = (minX + maxX) / 2;
+    cy = (minY + maxY) / 2;
+  }
+  let boxW = maxX - minX;
+  let boxH = maxY - minY;
+  if (boxW <= 0) boxW = 1;
+  if (boxH <= 0) boxH = 1;
+  // area' = area * 1.5 ⇒ linear scale √1.5 around AABB center
+  const scale = Math.sqrt(1.5);
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+  const halfW = (boxW / 2) * scale;
+  const halfH = (boxH / 2) * scale;
+  return {
+    center: { x: cx, y: cy },
+    bounds: {
+      minX: midX - halfW,
+      maxX: midX + halfW,
+      minY: midY - halfH,
+      maxY: midY + halfH,
+      centerX: cx,
+      centerY: cy,
+    },
+  };
+}
+
 export function createCamera(mapW: number, mapH: number, limits: CameraLimits = DEFAULT_CAMERA_LIMITS): Camera {
   const lim = normalizeCameraLimits(limits);
   return {
@@ -137,20 +222,16 @@ export function visibleWorldSize(cam: Camera, viewW: number, viewH: number): { w
   return { w: viewW / s, h: cam.height };
 }
 
-export function clampCamera(
+function clampLookAtToMap(
   cam: Camera,
   mapW: number,
   mapH: number,
   viewW: number,
   viewH: number,
-  limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
 ): void {
-  const lim = normalizeCameraLimits(limits);
-  cam.height = Math.min(lim.max, Math.max(lim.min, cam.height));
   const { w: visW, h: visH } = visibleWorldSize(cam, viewW, viewH);
   const halfW = visW / 2;
   const halfH = visH / 2;
-
   if (mapW <= visW) {
     cam.x = mapW / 2;
   } else {
@@ -160,6 +241,41 @@ export function clampCamera(
     cam.y = mapH / 2;
   } else {
     cam.y = Math.min(mapH - halfH, Math.max(halfH, cam.y));
+  }
+}
+
+function clampLookAtToBounds(cam: Camera, bounds: CameraPanBounds, mapW: number, mapH: number): void {
+  const loX = Math.max(0, bounds.minX);
+  const hiX = Math.min(mapW, bounds.maxX);
+  const loY = Math.max(0, bounds.minY);
+  const hiY = Math.min(mapH, bounds.maxY);
+  if (loX <= hiX) {
+    cam.x = Math.min(hiX, Math.max(loX, cam.x));
+  } else {
+    cam.x = Math.min(mapW, Math.max(0, bounds.centerX));
+  }
+  if (loY <= hiY) {
+    cam.y = Math.min(hiY, Math.max(loY, cam.y));
+  } else {
+    cam.y = Math.min(mapH, Math.max(0, bounds.centerY));
+  }
+}
+
+export function clampCamera(
+  cam: Camera,
+  mapW: number,
+  mapH: number,
+  viewW: number,
+  viewH: number,
+  limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
+  panBounds: CameraPanBounds | null = null,
+): void {
+  const lim = normalizeCameraLimits(limits);
+  cam.height = Math.min(lim.max, Math.max(lim.min, cam.height));
+  if (panBounds) {
+    clampLookAtToBounds(cam, panBounds, mapW, mapH);
+  } else {
+    clampLookAtToMap(cam, mapW, mapH, viewW, viewH);
   }
 }
 
@@ -196,6 +312,25 @@ export function screenToWorld(
   };
 }
 
+/** Zoom while keeping a world anchor fixed at the viewport center. */
+export function zoomCentered(
+  cam: Camera,
+  viewW: number,
+  viewH: number,
+  newHeight: number,
+  anchorX: number,
+  anchorY: number,
+  mapW: number,
+  mapH: number,
+  limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
+  panBounds: CameraPanBounds | null = null,
+): void {
+  cam.height = newHeight;
+  cam.x = anchorX;
+  cam.y = anchorY;
+  clampCamera(cam, mapW, mapH, viewW, viewH, limits, panBounds);
+}
+
 /** Zoom toward a screen point: keep that world point under the cursor. */
 export function zoomAt(
   cam: Camera,
@@ -207,14 +342,15 @@ export function zoomAt(
   mapW: number,
   mapH: number,
   limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
+  panBounds: CameraPanBounds | null = null,
 ): void {
   const before = screenToWorld(cam, viewW, viewH, screenX, screenY);
   cam.height = newHeight;
-  clampCamera(cam, mapW, mapH, viewW, viewH, limits);
+  clampCamera(cam, mapW, mapH, viewW, viewH, limits, panBounds);
   const after = screenToWorld(cam, viewW, viewH, screenX, screenY);
   cam.x += before.x - after.x;
   cam.y += before.y - after.y;
-  clampCamera(cam, mapW, mapH, viewW, viewH, limits);
+  clampCamera(cam, mapW, mapH, viewW, viewH, limits, panBounds);
 }
 
 export function panCamera(
@@ -226,10 +362,11 @@ export function panCamera(
   viewW: number,
   viewH: number,
   limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
+  panBounds: CameraPanBounds | null = null,
 ): void {
   cam.x += dxWorld;
   cam.y += dyWorld;
-  clampCamera(cam, mapW, mapH, viewW, viewH, limits);
+  clampCamera(cam, mapW, mapH, viewW, viewH, limits, panBounds);
 }
 
 export function gridLevelAlpha(level: GridLevel, height: number): number {
@@ -253,8 +390,9 @@ export function focusOn(
   viewW: number,
   viewH: number,
   limits: CameraLimits = DEFAULT_CAMERA_LIMITS,
+  panBounds: CameraPanBounds | null = null,
 ): void {
   cam.x = x;
   cam.y = y;
-  clampCamera(cam, mapW, mapH, viewW, viewH, limits);
+  clampCamera(cam, mapW, mapH, viewW, viewH, limits, panBounds);
 }

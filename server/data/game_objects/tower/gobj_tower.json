@@ -1,0 +1,13 @@
+{
+  "id": "gobj_tower",
+  "name": "Tower",
+  "role": "tower",
+  "modelId": "",
+  "heightCm": 200,
+  "updatedAt": 1797193509.7226918,
+  "widthCm": 40,
+  "cost": 25.0,
+  "damage": 5.0,
+  "range": 90.0,
+  "fireIntervalSec": 0.5
+}

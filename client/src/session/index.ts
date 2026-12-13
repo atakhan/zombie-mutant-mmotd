@@ -4,6 +4,7 @@ import type { BuildMode, ClientRole, GameState, SessionObjectRigs } from "../typ
 import {
   type Camera,
   type CameraLimits,
+  type CameraPanBounds,
   DEFAULT_CAMERA_LIMITS,
   clampCamera,
   createCamera,
@@ -12,7 +13,8 @@ import {
   panCamera,
   screenToWorld,
   stepCameraHeight,
-  zoomAt,
+  territoryCameraFocus,
+  zoomCentered,
   renderWorld,
 } from "../worldview";
 import { bindControls } from "./controls";
@@ -89,6 +91,19 @@ export function createSessionController(
     };
   }
 
+  function selfTerritoryFocus(): {
+    center: { x: number; y: number };
+    bounds: CameraPanBounds;
+  } | null {
+    if (!state || !selfId) return null;
+    const me = state.players.find((p) => p.id === selfId);
+    return territoryCameraFocus(me?.territory);
+  }
+
+  function panBoundsOrNull(): CameraPanBounds | null {
+    return selfTerritoryFocus()?.bounds ?? null;
+  }
+
   function syncViewport(): void {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -105,7 +120,7 @@ export function createSessionController(
     }
     const { w, h } = mapSize();
     syncCameraLimitsFromState();
-    clampCamera(cam, w, h, viewW, viewH, camLimits);
+    clampCamera(cam, w, h, viewW, viewH, camLimits, panBoundsOrNull());
   }
 
   function pointerToScreen(ev: PointerEvent | MouseEvent | WheelEvent): { x: number; y: number } {
@@ -122,7 +137,8 @@ export function createSessionController(
   }
 
   function syncCameraLimitsFromState(): void {
-    camLimits = limitsForViewport(state?.camera ?? DEFAULT_CAMERA_LIMITS, viewH);
+    const { w, h } = mapSize();
+    camLimits = limitsForViewport(state?.camera ?? DEFAULT_CAMERA_LIMITS, viewW, viewH, w, h);
   }
 
   function ensureCameraForMap(): void {
@@ -132,16 +148,15 @@ export function createSessionController(
       cam = createCamera(w, h, camLimits);
       cameraReady = true;
     }
-    clampCamera(cam, w, h, viewW, viewH, camLimits);
+    clampCamera(cam, w, h, viewW, viewH, camLimits, panBoundsOrNull());
   }
 
   function tryFocusSelfBeacon(): void {
     if (focusedSelf || !state || !selfId) return;
-    const me = state.players.find((p) => p.id === selfId);
-    const disk = me?.territory[0];
-    if (!disk) return;
+    const focus = selfTerritoryFocus();
+    if (!focus) return;
     const { w, h } = mapSize();
-    focusOn(cam, disk.x, disk.y, w, h, viewW, viewH, camLimits);
+    focusOn(cam, focus.center.x, focus.center.y, w, h, viewW, viewH, camLimits, focus.bounds);
     focusedSelf = true;
   }
 
@@ -157,7 +172,17 @@ export function createSessionController(
     if (!dx && !dy) return;
     const len = Math.hypot(dx, dy) || 1;
     const { w, h } = mapSize();
-    panCamera(cam, (dx / len) * speed * dt, (dy / len) * speed * dt, w, h, viewW, viewH, camLimits);
+    panCamera(
+      cam,
+      (dx / len) * speed * dt,
+      (dy / len) * speed * dt,
+      w,
+      h,
+      viewW,
+      viewH,
+      camLimits,
+      panBoundsOrNull(),
+    );
   }
 
   const onResize = () => {
@@ -169,10 +194,23 @@ export function createSessionController(
     if (!active) return;
     ev.preventDefault();
     const { w, h } = mapSize();
-    const s = pointerToScreen(ev);
     const direction: 1 | -1 = ev.deltaY > 0 ? 1 : -1;
     const next = stepCameraHeight(cam.height, camLimits, direction);
-    zoomAt(cam, viewW, viewH, s.x, s.y, next, w, h, camLimits);
+    const focus = selfTerritoryFocus();
+    const anchorX = focus?.center.x ?? cam.x;
+    const anchorY = focus?.center.y ?? cam.y;
+    zoomCentered(
+      cam,
+      viewW,
+      viewH,
+      next,
+      anchorX,
+      anchorY,
+      w,
+      h,
+      camLimits,
+      focus?.bounds ?? null,
+    );
   }, { passive: false });
 
   canvas.addEventListener("pointerdown", (ev) => {
@@ -209,7 +247,7 @@ export function createSessionController(
     lastPanX = ev.clientX;
     lastPanY = ev.clientY;
     // Drag map with the pointer (grab content).
-    panCamera(cam, -dx, -dy, w, h, viewW, viewH, camLimits);
+    panCamera(cam, -dx, -dy, w, h, viewW, viewH, camLimits, panBoundsOrNull());
   });
 
   const endPan = (ev: PointerEvent) => {

@@ -1,0 +1,9 @@
+{
+  "id": "gobj_worker",
+  "name": "Worker",
+  "role": "worker",
+  "modelId": "mtpl_worker",
+  "heightCm": 170,
+  "updatedAt": 1797193509.7208629,
+  "widthCm": 50
+}

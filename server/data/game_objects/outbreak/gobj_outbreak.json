@@ -1,0 +1,9 @@
+{
+  "id": "gobj_outbreak",
+  "name": "Outbreak",
+  "role": "outbreak",
+  "modelId": "",
+  "heightCm": 250,
+  "updatedAt": 1797193509.7224722,
+  "radiusCm": 160
+}

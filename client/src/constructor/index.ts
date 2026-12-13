@@ -1,13 +1,15 @@
 import { applyDomI18n, onLocaleChange, t } from "../i18n";
 import type { GameSocket } from "../net";
-import type { ModelTemplateDto } from "../types";
+import type { GameObjectDto, ModelTemplateDto } from "../types";
 import { defaultRig } from "./defaults";
 import type { Bone, Clip, ModelKind, ModelRig, PreviewView, Primitive } from "./model";
 import { MODEL_KINDS, PRIM_SHAPES, idleClipOf, kindLabelKey, newId } from "./model";
+import { createObjectsUi } from "./objectsUi";
 import { drawModelPreview } from "./preview";
 
 type CtorMode = "lobby" | "edit";
 type SortKey = "name" | "kind" | "updated";
+type TopTab = "models" | "objects";
 
 function escapeHtml(s: string): string {
   return s
@@ -38,7 +40,9 @@ function coerceRig(raw: unknown, fallbackKind: ModelKind): ModelRig {
 
 export interface ConstructorController {
   setTemplates(list: ModelTemplateDto[]): void;
+  setGameObjects(list: GameObjectDto[]): void;
   noteSaved(id: string, name: string): void;
+  noteObjectSaved(id: string, name: string): void;
   mount(): void;
   tickFrame(): void;
 }
@@ -49,6 +53,7 @@ export function createConstructorController(
   handlers: { onBack: () => void },
 ): ConstructorController {
   const canvas = root.querySelector<HTMLCanvasElement>("#ctor-canvas")!;
+  const modelsPane = root.querySelector<HTMLElement>("#ctor-models-pane")!;
   const lobbyEl = root.querySelector<HTMLElement>("#ctor-lobby")!;
   const editorEl = root.querySelector<HTMLElement>("#ctor-editor")!;
   const lobbyGrid = root.querySelector<HTMLElement>("#ctor-lobby-grid")!;
@@ -62,9 +67,11 @@ export function createConstructorController(
   const kindSelect = root.querySelector<HTMLSelectElement>("#ctor-kind")!;
   const tRange = root.querySelector<HTMLInputElement>("#ctor-t")!;
   const playBtn = root.querySelector<HTMLButtonElement>("#ctor-play")!;
+  const objectsUi = createObjectsUi(root, socket);
 
   let templates: ModelTemplateDto[] = [];
   let lobbyRigs = new Map<string, ModelRig>();
+  let topTab: TopTab = "models";
   let mode: CtorMode = "lobby";
   let kindFilter: "all" | ModelKind = "all";
   let sortKey: SortKey = "name";
@@ -107,6 +114,15 @@ export function createConstructorController(
     mode = next;
     lobbyEl.classList.toggle("hidden", next !== "lobby");
     editorEl.classList.toggle("hidden", next !== "edit");
+  };
+
+  const showTab = (tab: TopTab) => {
+    topTab = tab;
+    root.querySelectorAll<HTMLButtonElement>("[data-ctor-tab]").forEach((b) => {
+      b.classList.toggle("btn-primary", b.dataset.ctorTab === tab);
+    });
+    modelsPane.classList.toggle("hidden", tab !== "models");
+    objectsUi.show(tab === "objects");
   };
 
   const rebuildLobbyRigs = () => {
@@ -575,7 +591,14 @@ export function createConstructorController(
   root.querySelector("#ctor-show-bones")?.addEventListener("change", (e) => {
     showBones = (e.target as HTMLInputElement).checked;
   });
-  root.querySelector("#ctor-lobby-back")?.addEventListener("click", handlers.onBack);
+  root.querySelector("#ctor-top-back")?.addEventListener("click", handlers.onBack);
+  root.querySelectorAll<HTMLButtonElement>("[data-ctor-tab]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const tab = (b.dataset.ctorTab as TopTab) || "models";
+      showTab(tab);
+      if (tab === "models" && mode === "lobby") renderLobby();
+    });
+  });
   root.querySelector("#ctor-editor-back")?.addEventListener("click", () => {
     playing = false;
     showMode("lobby");
@@ -651,26 +674,42 @@ export function createConstructorController(
     });
   });
 
-  onLocaleChange(() => renderAll());
+  onLocaleChange(() => {
+    renderAll();
+    objectsUi.render();
+  });
 
   return {
     setTemplates(list) {
       templates = list;
       rebuildLobbyRigs();
-      if (mode === "lobby") renderLobby();
+      objectsUi.setModels(list);
+      if (topTab === "models" && mode === "lobby") renderLobby();
+    },
+    setGameObjects(list) {
+      objectsUi.setObjects(list);
     },
     noteSaved(id, name) {
       editingId = id;
       rig.name = name;
       nameInput.value = name;
     },
+    noteObjectSaved(id, name) {
+      objectsUi.noteSaved(id, name);
+    },
     mount() {
       applyDomI18n(root);
       socket.send({ type: "list_model_templates" });
+      socket.send({ type: "list_game_objects" });
+      showTab("models");
       showMode("lobby");
       renderLobby();
     },
     tickFrame() {
+      if (topTab === "objects") {
+        objectsUi.tickPreview();
+        return;
+      }
       if (mode === "lobby") {
         drawLobbyThumbs();
         return;

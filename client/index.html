@@ -124,7 +124,15 @@
 
       <!-- Model constructor -->
       <section id="screen-constructor" class="screen absolute inset-0 z-40 hidden overflow-auto p-3 sm:p-6">
-        <div id="ctor-lobby" class="mx-auto flex h-full min-h-[36rem] w-full max-w-7xl flex-col gap-4">
+        <div class="mx-auto mb-3 flex w-full max-w-7xl flex-wrap items-center justify-between gap-3">
+          <div class="join">
+            <button class="btn btn-sm join-item btn-primary" type="button" data-ctor-tab="models" data-i18n="ctor.tabModels">Models</button>
+            <button class="btn btn-sm join-item" type="button" data-ctor-tab="objects" data-i18n="ctor.tabObjects">Objects</button>
+          </div>
+          <button id="ctor-top-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ctor.back">Back to Ops</button>
+        </div>
+        <div id="ctor-models-pane" class="mx-auto flex w-full max-w-7xl flex-col gap-4">
+        <div id="ctor-lobby" class="flex h-full min-h-[36rem] w-full flex-col gap-4">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.title">Constructor</h2>
@@ -138,7 +146,6 @@
                 <option value="tower" data-i18n="ctor.kindTower">Tower</option>
               </select>
               <button id="ctor-lobby-new" class="btn btn-primary btn-sm" type="button" data-i18n="ctor.new">New</button>
-              <button id="ctor-lobby-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ctor.back">Back to Ops</button>
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-3">
@@ -161,7 +168,7 @@
           <div id="ctor-lobby-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
         </div>
 
-        <div id="ctor-editor" class="mx-auto hidden flex h-full min-h-[36rem] w-full max-w-7xl flex-col gap-3">
+        <div id="ctor-editor" class="hidden flex h-full min-h-[36rem] w-full flex-col gap-3">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.editorTitle">Edit model</h2>
@@ -222,6 +229,59 @@
               </div>
               <div id="ctor-anim-wrap" class="hidden"></div>
               <div id="ctor-inspector" class="flex flex-col gap-2 overflow-auto"></div>
+            </div>
+          </div>
+        </div>
+        </div>
+
+        <div id="ctor-objects-pane" class="mx-auto hidden h-full min-h-[36rem] w-full max-w-7xl flex-col gap-4">
+          <div id="ctor-obj-lobby" class="flex flex-col gap-4">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.objTitle">Game objects</h2>
+                <p class="text-sm text-base-content/60" data-i18n="ctor.objLobbySubtitle">Archetypes with stats and a model reference</p>
+              </div>
+              <div class="flex flex-wrap items-end gap-2">
+                <select id="ctor-obj-new-role" class="select select-bordered select-sm">
+                  <option value="worker" data-i18n="ctor.roleWorker">Worker</option>
+                  <option value="zombie" data-i18n="ctor.roleZombie">Zombie</option>
+                  <option value="beacon" data-i18n="ctor.roleBeacon">Beacon</option>
+                  <option value="outbreak" data-i18n="ctor.roleOutbreak">Outbreak</option>
+                  <option value="tower" data-i18n="ctor.roleTower">Tower</option>
+                </select>
+                <button id="ctor-obj-new" class="btn btn-primary btn-sm" type="button" data-i18n="ctor.new">New</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <div id="ctor-obj-role-filter" class="join">
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="all" data-i18n="ctor.filterAll">All</button>
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="worker" data-i18n="ctor.roleWorker">Worker</button>
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="zombie" data-i18n="ctor.roleZombie">Zombie</button>
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="beacon" data-i18n="ctor.roleBeacon">Beacon</button>
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="outbreak" data-i18n="ctor.roleOutbreak">Outbreak</button>
+                <button class="btn btn-sm join-item" type="button" data-obj-role-filter="tower" data-i18n="ctor.roleTower">Tower</button>
+              </div>
+            </div>
+            <div id="ctor-obj-lobby-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+          </div>
+          <div id="ctor-obj-editor" class="hidden flex flex-col gap-3">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.objEditorTitle">Edit object</h2>
+                <p class="text-sm text-base-content/60" data-i18n="ctor.objEditorSubtitle">Stats, footprint, and modelId</p>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="ctor-obj-save" class="btn btn-primary btn-sm" type="button" data-i18n="ctor.save">Save template</button>
+                <button id="ctor-obj-delete" class="btn btn-error btn-outline btn-sm" type="button" data-i18n="ctor.delete">Delete</button>
+                <button id="ctor-obj-editor-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ctor.objBackLobby">All objects</button>
+              </div>
+            </div>
+            <p id="ctor-obj-error" class="hidden text-sm text-error"></p>
+            <div class="grid gap-4 lg:grid-cols-[1fr_18rem]">
+              <div id="ctor-obj-form" class="grid gap-3 sm:grid-cols-2"></div>
+              <div class="min-h-[14rem] overflow-hidden rounded-box border border-base-300 bg-base-200">
+                <canvas id="ctor-obj-canvas" class="h-full w-full" width="320" height="280"></canvas>
+              </div>
             </div>
           </div>
         </div>

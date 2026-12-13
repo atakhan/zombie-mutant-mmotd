@@ -5,7 +5,7 @@
 | **Версия** | 0.1 |
 | **Дата** | 2026-12-13 |
 | **Статус** | канон данных |
-| **Связь** | [`session-constructor.md`](./session-constructor.md), [`model-constructor.md`](./model-constructor.md) |
+| **Связь** | [`session-constructor.md`](./session-constructor.md), [`model-constructor.md`](./model-constructor.md), [`game-objects.md`](./game-objects.md) |
 
 ---
 
@@ -20,6 +20,7 @@
 | `session_templates.json` | полные пресеты сессии |
 | `section_templates.json` | пресеты блоков формы |
 | `models/<kind>/<id>.json` | одна моделька на файл (`worker` · `zombie` · `building` · `tower`) |
+| `game_objects/<role>/<id>.json` | игровой объект: статы + `modelId` (`worker` · `zombie` · `beacon` · `outbreak` · `tower`) |
 
 Запись атомарная (файл.tmp → replace), чтобы обрыв питания не оставлял обрезанный JSON.
 
