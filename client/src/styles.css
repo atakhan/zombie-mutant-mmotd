@@ -1,0 +1,106 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+@plugin "daisyui/theme" {
+  name: "wasteland";
+  default: true;
+  prefersdark: true;
+  color-scheme: dark;
+
+  --color-base-100: oklch(18% 0.02 145);
+  --color-base-200: oklch(22% 0.025 145);
+  --color-base-300: oklch(28% 0.03 145);
+  --color-base-content: oklch(92% 0.02 145);
+  --color-primary: oklch(72% 0.12 85);
+  --color-primary-content: oklch(22% 0.04 85);
+  --color-secondary: oklch(55% 0.08 160);
+  --color-secondary-content: oklch(95% 0.01 160);
+  --color-accent: oklch(62% 0.1 150);
+  --color-accent-content: oklch(98% 0.01 150);
+  --color-neutral: oklch(30% 0.02 145);
+  --color-neutral-content: oklch(90% 0.02 145);
+  --color-info: oklch(65% 0.1 230);
+  --color-info-content: oklch(98% 0.01 230);
+  --color-success: oklch(62% 0.14 150);
+  --color-success-content: oklch(98% 0.01 150);
+  --color-warning: oklch(75% 0.12 85);
+  --color-warning-content: oklch(25% 0.04 85);
+  --color-error: oklch(58% 0.16 30);
+  --color-error-content: oklch(98% 0.01 30);
+
+  --radius-selector: 1rem;
+  --radius-field: 0.5rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+.screen {
+  background:
+    radial-gradient(ellipse at 15% 0%, color-mix(in oklab, var(--color-primary) 12%, transparent), transparent 45%),
+    radial-gradient(ellipse at 90% 80%, color-mix(in oklab, var(--color-accent) 10%, transparent), transparent 40%),
+    var(--color-base-100);
+}
+
+#screen-session {
+  background: var(--color-base-100);
+}
+
+#session-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.topbar-glass {
+  background: color-mix(in oklab, var(--color-base-200) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid color-mix(in oklab, var(--color-base-content) 12%, transparent);
+}
+
+.build-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  pointer-events: none;
+}
+
+.build-dock > * {
+  pointer-events: auto;
+}
+
+.build-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.build-slot .btn {
+  width: 4.25rem;
+  height: 4.25rem;
+  box-shadow: 0 8px 24px color-mix(in oklab, black 45%, transparent);
+}
+
+.build-slot .btn.btn-active {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}

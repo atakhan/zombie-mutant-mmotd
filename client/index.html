@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en" data-theme="wasteland">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>MMOTD</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="relative h-dvh w-screen overflow-hidden bg-base-100">
+      <!-- Shell -->
+      <section id="screen-shell" class="screen absolute inset-0 z-50 flex items-center justify-center p-4">
+        <div class="card w-full max-w-md bg-base-200 shadow-xl">
+          <div class="card-body gap-4">
+            <div>
+              <h1 class="text-3xl font-bold tracking-[0.08em] text-primary">MMOTD</h1>
+              <p class="text-sm text-base-content/60" data-i18n="shell.tagline">zombie mutant — join or manage sessions</p>
+            </div>
+
+            <div class="join w-full">
+              <input class="btn join-item flex-1" type="radio" name="role" data-i18n-aria="shell.player" aria-label="Player" value="player" checked />
+              <input class="btn join-item flex-1" type="radio" name="role" data-i18n-aria="shell.admin" aria-label="Admin" value="admin" />
+            </div>
+
+            <label class="form-control w-full">
+              <span class="label-text mb-1" data-i18n="shell.displayName">Display name</span>
+              <input id="shell-name" class="input input-bordered w-full" maxlength="24" data-i18n-placeholder="shell.displayNamePh" placeholder="Player" />
+            </label>
+
+            <label id="shell-password-wrap" class="form-control w-full hidden">
+              <span class="label-text mb-1" data-i18n="shell.adminPassword">Admin password</span>
+              <input id="shell-password" type="password" class="input input-bordered w-full" placeholder="••••••" />
+            </label>
+
+            <p id="shell-error" class="text-sm text-error hidden"></p>
+            <p id="shell-status" class="text-xs text-base-content/50" data-i18n="shell.connecting">Connecting…</p>
+
+            <button id="shell-continue" class="btn btn-primary" type="button" disabled data-i18n="shell.continue">Continue</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Lobby -->
+      <section id="screen-lobby" class="screen absolute inset-0 z-40 hidden overflow-auto p-4 sm:p-8">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-bold text-primary" data-i18n="lobby.title">Lobby</h2>
+              <p class="text-sm text-base-content/60" data-i18n="lobby.subtitle">Running sessions you can join</p>
+            </div>
+            <div class="flex gap-2">
+              <button id="lobby-back" class="btn btn-sm btn-ghost" type="button" data-i18n="lobby.back">Back</button>
+            </div>
+          </div>
+          <div id="lobby-session-list" class="flex flex-col gap-3"></div>
+        </div>
+      </section>
+
+      <!-- Ops -->
+      <section id="screen-ops" class="screen absolute inset-0 z-40 hidden overflow-auto p-4 sm:p-8">
+        <div class="mx-auto flex w-full max-w-6xl flex-col gap-4">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-bold text-primary" data-i18n="ops.title">Ops</h2>
+              <p class="text-sm text-base-content/60" data-i18n="ops.subtitle">Templates and live session instances</p>
+            </div>
+            <div class="flex gap-2">
+              <button id="ops-constructor" class="btn btn-sm" type="button" data-i18n="ops.constructor">Constructor</button>
+              <button id="ops-refresh" class="btn btn-sm" type="button" data-i18n="ops.refresh">Refresh</button>
+              <button id="ops-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ops.back">Back</button>
+            </div>
+          </div>
+
+          <div class="grid gap-6 lg:grid-cols-2">
+            <div class="flex flex-col gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg font-semibold text-primary" data-i18n="ops.colTemplates">Templates</h3>
+                <button id="ops-template-new" class="btn btn-primary btn-sm" type="button" data-i18n="ops.newTemplate">New template</button>
+              </div>
+              <div id="ops-template-list" class="flex flex-col gap-3"></div>
+            </div>
+            <div class="flex flex-col gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-lg font-semibold text-primary" data-i18n="ops.colSessions">Sessions</h3>
+                <button id="ops-create-open" class="btn btn-outline btn-sm" type="button" data-i18n="ops.customSession">Custom session…</button>
+              </div>
+              <div id="ops-session-list" class="flex flex-col gap-3"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Ops: create session constructor -->
+      <section id="screen-ops-create" class="screen absolute inset-0 z-40 hidden overflow-auto p-4 sm:p-8">
+        <div class="mx-auto flex w-full max-w-3xl flex-col gap-4 pb-16">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 id="ops-create-title" class="text-2xl font-bold text-primary">Create session</h2>
+              <p id="ops-create-subtitle" class="text-sm text-base-content/60">Session constructor — saved as created (not started)</p>
+            </div>
+            <button id="ops-create-back" class="btn btn-sm btn-ghost" type="button" data-i18n="create.back">Back to Ops</button>
+          </div>
+          <form id="ops-create-form" class="flex flex-col gap-4"></form>
+          <p id="ops-create-error" class="text-sm text-error hidden"></p>
+          <div class="flex gap-2">
+            <button id="ops-create-submit" class="btn btn-primary" type="button" data-i18n="create.create">Create</button>
+            <button id="ops-create-cancel" class="btn btn-ghost" type="button" data-i18n="create.cancel">Cancel</button>
+          </div>
+        </div>
+
+        <dialog id="ops-param-help" class="modal">
+          <div class="modal-box">
+            <h3 id="ops-param-help-title" class="text-lg font-bold text-primary"></h3>
+            <p id="ops-param-help-body" class="py-4 whitespace-pre-line text-sm text-base-content/80"></p>
+            <div class="modal-action">
+              <form method="dialog">
+                <button class="btn" data-i18n="create.close">Close</button>
+              </form>
+            </div>
+          </div>
+          <form method="dialog" class="modal-backdrop"><button>close</button></form>
+        </dialog>
+      </section>
+
+      <!-- Model constructor -->
+      <section id="screen-constructor" class="screen absolute inset-0 z-40 hidden overflow-auto p-3 sm:p-6">
+        <div id="ctor-lobby" class="mx-auto flex h-full min-h-[36rem] w-full max-w-7xl flex-col gap-4">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.title">Constructor</h2>
+              <p class="text-sm text-base-content/60" data-i18n="ctor.lobbySubtitle">All model templates — pick one to edit</p>
+            </div>
+            <div class="flex flex-wrap items-end gap-2">
+              <select id="ctor-lobby-kind" class="select select-bordered select-sm">
+                <option value="worker" data-i18n="ctor.kindWorker">Worker</option>
+                <option value="zombie" data-i18n="ctor.kindZombie">Zombie</option>
+                <option value="building" data-i18n="ctor.kindBuilding">Building</option>
+                <option value="tower" data-i18n="ctor.kindTower">Tower</option>
+              </select>
+              <button id="ctor-lobby-new" class="btn btn-primary btn-sm" type="button" data-i18n="ctor.new">New</button>
+              <button id="ctor-lobby-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ctor.back">Back to Ops</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div id="ctor-kind-filter" class="join">
+              <button class="btn btn-sm join-item" type="button" data-kind-filter="all" data-i18n="ctor.filterAll">All</button>
+              <button class="btn btn-sm join-item" type="button" data-kind-filter="worker" data-i18n="ctor.kindWorker">Worker</button>
+              <button class="btn btn-sm join-item" type="button" data-kind-filter="zombie" data-i18n="ctor.kindZombie">Zombie</button>
+              <button class="btn btn-sm join-item" type="button" data-kind-filter="building" data-i18n="ctor.kindBuilding">Building</button>
+              <button class="btn btn-sm join-item" type="button" data-kind-filter="tower" data-i18n="ctor.kindTower">Tower</button>
+            </div>
+            <label class="flex items-center gap-2">
+              <span class="text-sm text-base-content/60" data-i18n="ctor.sort">Sort</span>
+              <select id="ctor-sort" class="select select-bordered select-sm">
+                <option value="name" data-i18n="ctor.sortName">Name</option>
+                <option value="kind" data-i18n="ctor.sortKind">Kind</option>
+                <option value="updated" data-i18n="ctor.sortUpdated">Updated</option>
+              </select>
+            </label>
+          </div>
+          <div id="ctor-lobby-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"></div>
+        </div>
+
+        <div id="ctor-editor" class="mx-auto hidden flex h-full min-h-[36rem] w-full max-w-7xl flex-col gap-3">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 class="text-2xl font-bold text-primary" data-i18n="ctor.editorTitle">Edit model</h2>
+              <p class="text-sm text-base-content/60" data-i18n="ctor.subtitle">Rigs from primitives, skeleton, and keyframe clips</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button id="ctor-save" class="btn btn-primary btn-sm" type="button" data-i18n="ctor.save">Save template</button>
+              <button id="ctor-editor-back" class="btn btn-sm btn-ghost" type="button" data-i18n="ctor.backLobby">All models</button>
+            </div>
+          </div>
+          <p id="ctor-error" class="text-sm text-error hidden"></p>
+          <div class="grid min-h-0 flex-1 gap-3 lg:grid-cols-[16rem_1fr_20rem]">
+            <div class="flex flex-col gap-3">
+              <label class="form-control">
+                <span class="label-text" data-i18n="ctor.name">Name</span>
+                <input id="ctor-name" class="input input-bordered" maxlength="64" />
+              </label>
+              <label class="form-control">
+                <span class="label-text" data-i18n="ctor.kind">Kind</span>
+                <select id="ctor-kind" class="select select-bordered">
+                  <option value="worker" data-i18n="ctor.kindWorker">Worker</option>
+                  <option value="zombie" data-i18n="ctor.kindZombie">Zombie</option>
+                  <option value="building" data-i18n="ctor.kindBuilding">Building</option>
+                  <option value="tower" data-i18n="ctor.kindTower">Tower</option>
+                </select>
+              </label>
+            </div>
+            <div class="flex min-h-[20rem] flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="join">
+                  <button class="btn btn-sm join-item" type="button" data-ctor-view="side" data-i18n="ctor.viewSide">Side</button>
+                  <button class="btn btn-sm join-item" type="button" data-ctor-view="top" data-i18n="ctor.viewTop">Top</button>
+                </div>
+                <label class="label cursor-pointer gap-2">
+                  <input id="ctor-show-bones" class="checkbox checkbox-sm" type="checkbox" checked />
+                  <span class="label-text" data-i18n="ctor.showBones">Bones</span>
+                </label>
+                <button id="ctor-play" class="btn btn-sm" type="button" data-i18n="ctor.play">Play</button>
+                <input id="ctor-t" class="range range-sm flex-1" type="range" min="0" max="100" value="0" />
+              </div>
+              <div class="min-h-[18rem] flex-1 overflow-hidden rounded-box border border-base-300 bg-base-200">
+                <canvas id="ctor-canvas" class="h-full w-full"></canvas>
+              </div>
+            </div>
+            <div class="flex min-h-0 flex-col gap-2">
+              <div class="join">
+                <button class="btn btn-sm join-item" type="button" data-ctor-panel="bones" data-i18n="ctor.panelBones">Skeleton</button>
+                <button class="btn btn-sm join-item" type="button" data-ctor-panel="prims" data-i18n="ctor.panelPrims">Primitives</button>
+                <button class="btn btn-sm join-item" type="button" data-ctor-panel="anim" data-i18n="ctor.panelAnim">Animation</button>
+              </div>
+              <div id="ctor-bones-wrap" class="flex flex-col gap-2">
+                <button id="ctor-add-bone" class="btn btn-sm" type="button" data-i18n="ctor.addBone">Add bone</button>
+                <div id="ctor-bone-list" class="flex flex-col gap-1"></div>
+              </div>
+              <div id="ctor-prims-wrap" class="hidden flex flex-col gap-2">
+                <button id="ctor-add-prim" class="btn btn-sm" type="button" data-i18n="ctor.addPrim">Add primitive</button>
+                <div id="ctor-prim-list" class="flex flex-col gap-1"></div>
+              </div>
+              <div id="ctor-anim-wrap" class="hidden"></div>
+              <div id="ctor-inspector" class="flex flex-col gap-2 overflow-auto"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Session (play / spectate) -->
+      <section id="screen-session" class="screen absolute inset-0 z-10 hidden">
+        <canvas id="session-canvas" width="800" height="600" class="absolute inset-0 z-0"></canvas>
+
+        <header class="navbar topbar-glass absolute inset-x-0 top-0 z-20 min-h-14 px-3 sm:px-5">
+          <div class="navbar-start gap-3">
+            <button id="session-leave" class="btn btn-sm btn-ghost" type="button" data-i18n="session.leave">Leave</button>
+            <div class="leading-none">
+              <div class="text-xl font-bold tracking-[0.08em] text-primary">MMOTD</div>
+              <div id="session-subtitle" class="text-[0.65rem] uppercase tracking-[0.18em] text-base-content/50" data-i18n="session.session">
+                session
+              </div>
+            </div>
+          </div>
+          <div class="navbar-center hidden md:flex">
+            <div id="session-hud-center" class="flex flex-wrap items-center justify-center gap-2"></div>
+          </div>
+          <div class="navbar-end">
+            <div id="session-hud" class="flex max-w-[70vw] flex-wrap items-center justify-end gap-1.5 sm:gap-2"></div>
+          </div>
+        </header>
+
+        <div id="session-controls" class="build-dock" data-i18n-aria="controls.dockAria" aria-label="Build actions"></div>
+      </section>
+
+      <div id="toast" class="toast toast-center toast-bottom z-[60] mb-28" hidden>
+        <div class="alert alert-error shadow-lg">
+          <span id="toast-text"></span>
+        </div>
+      </div>
+
+      <!-- Language switcher -->
+      <div id="lang-switcher" class="fixed bottom-3 left-3 z-[70] join shadow-md" role="group" aria-label="Language">
+        <button type="button" class="btn btn-xs join-item" data-locale="en" aria-pressed="false">EN</button>
+        <button type="button" class="btn btn-xs join-item" data-locale="ru" aria-pressed="false">RU</button>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
