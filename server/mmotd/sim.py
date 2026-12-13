@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 import uuid
 from dataclasses import dataclass, field
@@ -8,12 +9,15 @@ from mmotd.config import GameConfig
 from mmotd.pathfinding import advance_along_polyline
 from mmotd.world import (
     Building,
+    BuildSite,
     Enemy,
     MapGraph,
     PlacementAlgo,
     PlayerState,
     TerritoryDisk,
     Tower,
+    Worker,
+    WorkerTask,
     build_placed_map,
     nearest_alive_beacon,
     path_to_beacon,
@@ -42,6 +46,8 @@ class GameSim:
     players: dict[str, PlayerState] = field(default_factory=dict)
     buildings: dict[str, Building] = field(default_factory=dict)
     towers: dict[str, Tower] = field(default_factory=dict)
+    build_sites: dict[str, BuildSite] = field(default_factory=dict)
+    workers: dict[str, Worker] = field(default_factory=dict)
     enemies: dict[str, Enemy] = field(default_factory=dict)
     tick: int = 0
     pending_spawns: list[PendingSpawn] = field(default_factory=list)
@@ -66,6 +72,35 @@ class GameSim:
                 return slot
         return None
 
+    def _beacon_pos(self, player: PlayerState) -> tuple[float, float]:
+        node_id = self.map_graph.beacon_node_ids[player.slot]
+        return self.map_graph.nodes[node_id]
+
+    def _spawn_workers_for_player(self, player: PlayerState) -> None:
+        bx, by = self._beacon_pos(player)
+        n = max(0, int(player.workers))
+        ring = max(24.0, self.cfg.worker_interact_range)
+        for i in range(n):
+            angle = (i / max(1, n)) * math.pi * 2
+            wid = _id("w")
+            self.workers[wid] = Worker(
+                worker_id=wid,
+                owner_id=player.player_id,
+                x=bx + math.cos(angle) * ring,
+                y=by + math.sin(angle) * ring,
+                queue=[],
+                activity="idle",
+            )
+
+    def _workers_of(self, player_id: str) -> list[Worker]:
+        return [w for w in self.workers.values() if w.owner_id == player_id]
+
+    def _sync_worker_count(self, player_id: str) -> None:
+        player = self.players.get(player_id)
+        if player is None:
+            return
+        player.workers = sum(1 for w in self.workers.values() if w.owner_id == player_id)
+
     def add_player(self, player_id: str, name: str) -> PlayerState | None:
         slot = self.available_slot()
         if slot is None:
@@ -86,6 +121,7 @@ class GameSim:
         )
         self.players[player_id] = player
         self._slot_owners[slot] = player_id
+        self._spawn_workers_for_player(player)
         return player
 
     def remove_player(self, player_id: str) -> None:
@@ -93,6 +129,12 @@ class GameSim:
         if player is None:
             return
         self._slot_owners.pop(player.slot, None)
+        dead_workers = [wid for wid, w in self.workers.items() if w.owner_id == player_id]
+        for wid in dead_workers:
+            self.workers.pop(wid, None)
+        dead_sites = [sid for sid, s in self.build_sites.items() if s.owner_id == player_id]
+        for sid in dead_sites:
+            self.build_sites.pop(sid, None)
 
     def try_build(self, player_id: str, kind: str, x: float, y: float) -> str | None:
         player = self.players.get(player_id)
@@ -129,20 +171,19 @@ class GameSim:
             if player.gold < cost:
                 return "not enough gold"
             player.gold -= cost
-            tid = _id("t")
-            self.towers[tid] = Tower(
-                tower_id=tid,
-                owner_id=player_id,
-                x=x,
-                y=y,
-            )
-            self.buildings[tid] = Building(
-                building_id=tid,
+            sid = _id("site")
+            site = BuildSite(
+                site_id=sid,
                 owner_id=player_id,
                 kind="tower",
                 x=x,
                 y=y,
+                labor=0.0,
+                labor_required=float(self.cfg.tower_labor),
             )
+            self.build_sites[sid] = site
+            for worker in self._workers_of(player_id):
+                worker.queue.append(WorkerTask(kind="build", site_id=sid))
             self._spawn_threat_from_action()
             return None
 
@@ -248,11 +289,123 @@ class GameSim:
             if target.hp <= 0:
                 self.enemies.pop(target.enemy_id, None)
 
+    def _near(self, x: float, y: float, tx: float, ty: float) -> bool:
+        r = self.cfg.worker_interact_range
+        return (x - tx) ** 2 + (y - ty) ** 2 <= r * r
+
+    def _move_toward(self, worker: Worker, tx: float, ty: float, dt: float) -> bool:
+        """Move worker toward target. Returns True if arrived (within interact range)."""
+        if self._near(worker.x, worker.y, tx, ty):
+            return True
+        dx = tx - worker.x
+        dy = ty - worker.y
+        dist = math.hypot(dx, dy)
+        if dist <= 1e-9:
+            return True
+        step = self.cfg.worker_speed * dt
+        if step >= dist:
+            worker.x = tx
+            worker.y = ty
+            return True
+        worker.x += dx / dist * step
+        worker.y += dy / dist * step
+        worker.activity = "moving"
+        return self._near(worker.x, worker.y, tx, ty)
+
+    def _prune_worker_queue(self, worker: Worker) -> None:
+        while worker.queue:
+            task = worker.queue[0]
+            if task.kind == "build":
+                site = self.build_sites.get(task.site_id or "")
+                if site is None or site.owner_id != worker.owner_id:
+                    worker.queue.pop(0)
+                    continue
+            break
+
+    def _complete_build_site(self, site: BuildSite) -> None:
+        self.build_sites.pop(site.site_id, None)
+        if site.kind == "tower":
+            tid = _id("t")
+            self.towers[tid] = Tower(
+                tower_id=tid,
+                owner_id=site.owner_id,
+                x=site.x,
+                y=site.y,
+            )
+            self.buildings[tid] = Building(
+                building_id=tid,
+                owner_id=site.owner_id,
+                kind="tower",
+                x=site.x,
+                y=site.y,
+            )
+        for worker in self._workers_of(site.owner_id):
+            worker.queue = [
+                t
+                for t in worker.queue
+                if not (t.kind == "build" and t.site_id == site.site_id)
+            ]
+
+    def _ensure_idle_beacon_task(self, worker: Worker, player: PlayerState) -> None:
+        """If the worker has no jobs, send them to the beacon (or wait there)."""
+        if worker.queue:
+            return
+        bx, by = self._beacon_pos(player)
+        if self._near(worker.x, worker.y, bx, by):
+            worker.activity = "idle"
+            return
+        worker.queue.append(WorkerTask(kind="goto_beacon"))
+
+    def _tick_workers(self, dt: float) -> None:
+        completed: list[str] = []
+        for worker in list(self.workers.values()):
+            player = self.players.get(worker.owner_id)
+            if player is None or not player.alive:
+                worker.activity = "idle"
+                continue
+
+            self._prune_worker_queue(worker)
+            self._ensure_idle_beacon_task(worker, player)
+
+            if not worker.queue:
+                worker.activity = "idle"
+                continue
+
+            task = worker.queue[0]
+            if task.kind == "goto_beacon":
+                bx, by = self._beacon_pos(player)
+                if self._move_toward(worker, bx, by, dt):
+                    worker.queue.pop(0)
+                    worker.activity = "idle"
+                continue
+
+            if task.kind == "build":
+                site = self.build_sites.get(task.site_id or "")
+                if site is None:
+                    worker.queue.pop(0)
+                    worker.activity = "idle"
+                    continue
+                if self._move_toward(worker, site.x, site.y, dt):
+                    worker.activity = "working"
+                    site.labor += 1.0 * dt
+                    if site.labor >= site.labor_required:
+                        site.labor = site.labor_required
+                        completed.append(site.site_id)
+                continue
+
+            worker.queue.pop(0)
+
+        for sid in completed:
+            site = self.build_sites.get(sid)
+            if site is not None:
+                self._complete_build_site(site)
+
     def tick_once(self) -> None:
         dt = self.cfg.dt
         self.tick += 1
         self._tick_income(dt)
         self._spawn_due(dt)
+        self._tick_workers(dt)
         self._tick_enemies(dt)
         self._tick_towers(dt)
 
@@ -285,6 +438,8 @@ class GameSim:
             for oid in self.map_graph.outbreak_ids
         ]
         primary = outbreaks[0]
+        for player_id in self.players:
+            self._sync_worker_count(player_id)
         return {
             "type": "state",
             "tick": self.tick,
@@ -320,6 +475,18 @@ class GameSim:
                 }
                 for b in self.buildings.values()
             ],
+            "buildSites": [
+                {
+                    "id": s.site_id,
+                    "ownerId": s.owner_id,
+                    "kind": s.kind,
+                    "x": s.x,
+                    "y": s.y,
+                    "labor": round(s.labor, 2),
+                    "laborRequired": s.labor_required,
+                }
+                for s in self.build_sites.values()
+            ],
             "towers": [
                 {
                     "id": t.tower_id,
@@ -328,6 +495,20 @@ class GameSim:
                     "y": t.y,
                 }
                 for t in self.towers.values()
+            ],
+            "workers": [
+                {
+                    "id": w.worker_id,
+                    "ownerId": w.owner_id,
+                    "x": round(w.x, 2),
+                    "y": round(w.y, 2),
+                    "activity": w.activity,
+                    "queue": [
+                        {"kind": t.kind, "siteId": t.site_id}
+                        for t in w.queue
+                    ],
+                }
+                for w in self.workers.values()
             ],
             "enemies": [
                 {

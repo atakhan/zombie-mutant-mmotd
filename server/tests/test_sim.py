@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from mmotd.config import GameConfig, load_config
 from mmotd.pathfinding import advance_along_polyline, shortest_path
 from mmotd.sim import GameSim
@@ -111,9 +113,10 @@ def test_failed_action_does_not_spawn() -> None:
 
 
 def test_tower_damages_enemy_in_range() -> None:
+    from mmotd.world import Tower
+
     sim = GameSim(
         cfg(
-            tower_cost=0,
             tower_damage=5,
             tower_range=200,
             tower_fire_interval_sec=0.05,
@@ -125,7 +128,7 @@ def test_tower_damages_enemy_in_range() -> None:
     p = sim.add_player("p1", "A")
     assert p is not None
     bx, by = p.territory[0].x, p.territory[0].y
-    assert sim.try_build("p1", "tower", bx, by) is None
+    sim.towers["t1"] = Tower(tower_id="t1", owner_id="p1", x=bx, y=by)
     sim.enemies["e1"] = Enemy(
         enemy_id="e1",
         hp=20,
@@ -138,6 +141,63 @@ def test_tower_damages_enemy_in_range() -> None:
         sim.tick_once()
     if "e1" in sim.enemies:
         assert sim.enemies["e1"].hp < 20
+
+
+def test_tower_places_flag_then_workers_build() -> None:
+    sim = GameSim(
+        cfg(
+            tower_cost=10,
+            tower_labor=10,
+            starting_gold=50,
+            starting_workers=2,
+            worker_speed=500,
+            worker_interact_range=40,
+            enemies_per_action=0,
+            tick_hz=20,
+        )
+    )
+    p = sim.add_player("p1", "A")
+    assert p is not None
+    bx, by = p.territory[0].x, p.territory[0].y
+    assert len(sim.workers) == 2
+    err = sim.try_build("p1", "tower", bx + 20, by)
+    assert err is None
+    assert sim.towers == {}
+    assert len(sim.build_sites) == 1
+    site = next(iter(sim.build_sites.values()))
+    assert site.labor_required == 10
+    for w in sim.workers.values():
+        assert any(t.kind == "build" and t.site_id == site.site_id for t in w.queue)
+    # 2 workers × 1 labor/sec → 5 seconds to finish 10 labor (+ travel)
+    for _ in range(sim.cfg.tick_hz * 8):
+        sim.tick_once()
+    assert sim.build_sites == {}
+    assert len(sim.towers) == 1
+    tower = next(iter(sim.towers.values()))
+    assert abs(tower.x - (bx + 20)) < 1e-6
+
+
+def test_idle_workers_return_to_beacon() -> None:
+    sim = GameSim(
+        cfg(
+            starting_workers=1,
+            worker_speed=200,
+            worker_interact_range=40,
+            enemies_per_action=0,
+            tick_hz=20,
+        )
+    )
+    p = sim.add_player("p1", "A")
+    assert p is not None
+    bx, by = sim._beacon_pos(p)
+    worker = next(iter(sim.workers.values()))
+    worker.x = bx + 300
+    worker.y = by
+    worker.queue.clear()
+    for _ in range(sim.cfg.tick_hz * 3):
+        sim.tick_once()
+    assert math.hypot(worker.x - bx, worker.y - by) <= sim.cfg.worker_interact_range + 1
+    assert worker.activity == "idle"
 
 
 def test_enemy_damages_beacon_on_arrival() -> None:

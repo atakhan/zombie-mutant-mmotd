@@ -8,6 +8,8 @@ export const WORLD_COLORS = {
   enemy: "#e07060",
   expansion: "#8a9a6e",
   tower: "#c4a35a",
+  flag: "#d4a017",
+  worker: "#9bb87a",
   grid: "154, 175, 156",
   void: "#0a0e0a",
 };

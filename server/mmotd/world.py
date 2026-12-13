@@ -8,6 +8,8 @@ from mmotd.config import GameConfig
 from mmotd.pathfinding import polyline_from_nodes, shortest_path
 
 BuildKind = Literal["expansion", "tower"]
+WorkerTaskKind = Literal["goto_beacon", "build"]
+WorkerActivity = Literal["idle", "moving", "working"]
 PlacementAlgo = Literal[
     "symmetric",
     "ring",
@@ -55,6 +57,35 @@ class Tower:
     x: float
     y: float
     cooldown: float = 0.0
+
+
+@dataclass
+class BuildSite:
+    """Construction flag: gold already spent; labor fills until the building appears."""
+
+    site_id: str
+    owner_id: str
+    kind: BuildKind
+    x: float
+    y: float
+    labor: float = 0.0
+    labor_required: float = 10.0
+
+
+@dataclass
+class WorkerTask:
+    kind: WorkerTaskKind
+    site_id: str | None = None
+
+
+@dataclass
+class Worker:
+    worker_id: str
+    owner_id: str
+    x: float
+    y: float
+    queue: list[WorkerTask] = field(default_factory=list)
+    activity: WorkerActivity = "idle"
 
 
 @dataclass

@@ -180,6 +180,39 @@ function drawLayerActors(
     ctx.fill();
   }
 
+  for (const site of state.buildSites ?? []) {
+    const color = ownerColor(site.ownerId, selfId);
+    // Flag pole + pennant
+    ctx.strokeStyle = "#3a3a3a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(site.x, site.y + 10);
+    ctx.lineTo(site.x, site.y - 18);
+    ctx.stroke();
+    ctx.fillStyle = WORLD_COLORS.flag;
+    ctx.beginPath();
+    ctx.moveTo(site.x, site.y - 18);
+    ctx.lineTo(site.x + 14, site.y - 12);
+    ctx.lineTo(site.x, site.y - 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const need = site.laborRequired > 0 ? site.laborRequired : 1;
+    const ratio = Math.max(0, Math.min(1, site.labor / need));
+    const barW = 28;
+    ctx.fillStyle = "#222";
+    ctx.fillRect(site.x - barW / 2, site.y + 14, barW, 4);
+    ctx.fillStyle = WORLD_COLORS.tower;
+    ctx.fillRect(site.x - barW / 2, site.y + 14, barW * ratio, 4);
+    if (showLabels) {
+      ctx.fillStyle = "#cfd9cc";
+      ctx.font = "10px sans-serif";
+      ctx.fillText("Tower", site.x - 14, site.y - 22);
+    }
+  }
+
   for (const t of state.towers) {
     const color = ownerColor(t.ownerId, selfId);
     ctx.fillStyle = color;
@@ -210,21 +243,22 @@ function drawLayerActors(
     }
   }
 
-  if (humanRig) {
-    for (const beacon of state.beacons) {
-      const owner = state.players.find((p) => p.id === beacon.ownerId);
-      const n = owner?.workers ?? 0;
-      const ring = beaconR + 36;
-      for (let i = 0; i < n; i += 1) {
-        const a = (i / Math.max(1, n)) * Math.PI * 2;
-        drawModelInWorld(
-          ctx,
-          humanRig,
-          beacon.x + Math.cos(a) * ring,
-          beacon.y + Math.sin(a) * ring,
-          clipT(humanRig, nowMs, i * 19 + beacon.slot),
-        );
-      }
+  const workerList = state.workers ?? [];
+  const humanW = sizes.human.widthCm ?? 50;
+  for (let i = 0; i < workerList.length; i += 1) {
+    const w = workerList[i]!;
+    const color = ownerColor(w.ownerId, selfId);
+    if (humanRig) {
+      drawModelInWorld(ctx, humanRig, w.x, w.y, clipT(humanRig, nowMs, i * 19));
+    } else {
+      const r = Math.max(6, humanW / 4);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = WORLD_COLORS.worker;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
     }
   }
 

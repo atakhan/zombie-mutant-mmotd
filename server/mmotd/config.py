@@ -24,6 +24,9 @@ class GameConfig:
     tower_damage: float
     tower_range: float
     tower_fire_interval_sec: float
+    tower_labor: float
+    worker_speed: float
+    worker_interact_range: float
     enemy_hp: float
     enemy_speed: float
     enemy_beacon_damage: float
