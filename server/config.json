@@ -1,0 +1,22 @@
+{
+  "tick_hz": 20,
+  "map_width": 800,
+  "map_height": 600,
+  "max_players": 2,
+  "starting_workers": 3,
+  "starting_gold": 30,
+  "income_per_sec": 1,
+  "beacon_hp": 100,
+  "beacon_radius": 1000,
+  "expansion_cost": 10,
+  "expansion_radius": 55,
+  "tower_cost": 25,
+  "tower_damage": 5,
+  "tower_range": 90,
+  "tower_fire_interval_sec": 0.5,
+  "enemy_hp": 20,
+  "enemy_speed": 60,
+  "enemy_beacon_damage": 10,
+  "enemies_per_action": 2,
+  "enemy_spawn_gap_sec": 0.4
+}

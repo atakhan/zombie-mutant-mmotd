@@ -1,0 +1,75 @@
+{
+  "game": [
+    {
+      "id": "tpl_9e71685e86",
+      "section": "game",
+      "name": "big test",
+      "values": {
+        "name": "eva",
+        "maxPlayers": "20",
+        "outbreakCount": "100",
+        "worldSize": "8192",
+        "placement": "spread"
+      },
+      "updatedAt": 1797181585.8678243
+    }
+  ],
+  "identity": [
+    {
+      "id": "tpl_69ec18f6fc",
+      "section": "identity",
+      "name": "test",
+      "values": {
+        "description": ""
+      },
+      "updatedAt": 1797180993.7434275
+    }
+  ],
+  "slots": [
+    {
+      "id": "tpl_2b55ec01c3",
+      "section": "slots",
+      "name": "decimal",
+      "values": {
+        "access": "public",
+        "joinCode": ""
+      },
+      "updatedAt": 1797181053.822637
+    },
+    {
+      "id": "tpl_f58f275279",
+      "section": "slots",
+      "name": "duel",
+      "values": {
+        "access": "public",
+        "joinCode": ""
+      },
+      "updatedAt": 1797181023.2568913
+    },
+    {
+      "id": "tpl_459d1b7a06",
+      "section": "slots",
+      "name": "hundred",
+      "values": {
+        "access": "public",
+        "joinCode": ""
+      },
+      "updatedAt": 1797181073.9593577
+    }
+  ],
+  "world": [
+    {
+      "id": "tpl_fd7ba38d29",
+      "section": "world",
+      "name": "max-size",
+      "values": {
+        "seed": null
+      },
+      "updatedAt": 1797181085.2307646
+    }
+  ],
+  "economy": [],
+  "threat": [],
+  "towers": [],
+  "camera": []
+}
